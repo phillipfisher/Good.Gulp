@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Material_Bead"]
+albedo_color = Color(0.27, 0.72, 0.57, 1)
+roughness = 0.85
+
+[sub_resource type="SphereMesh" id="Mesh_Bead"]
+material = SubResource("Material_Bead")
+radius = 0.25
+height = 0.5
+radial_segments = 24
+rings = 12
+
+[node name="Bead" type="Node3D"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.25, 0)
+mesh = SubResource("Mesh_Bead")

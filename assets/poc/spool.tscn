@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Material_Spool"]
+albedo_color = Color(0.94, 0.68, 0.25, 1)
+roughness = 0.85
+
+[sub_resource type="CylinderMesh" id="Mesh_Spool"]
+material = SubResource("Material_Spool")
+top_radius = 1.08
+bottom_radius = 1.08
+height = 0.85
+radial_segments = 32
+
+[node name="Spool" type="Node3D"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.425, 0)
+mesh = SubResource("Mesh_Spool")
