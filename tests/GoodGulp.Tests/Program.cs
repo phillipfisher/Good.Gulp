@@ -244,9 +244,52 @@ Test("brushing past a tower topples it at slow, normal and fast speeds", () =>
         var tower = Tower(s, "beads-3");
         Approach(s, tower[0].Position + new Vector2(-0.9f, 0.62f), 6);
         Approach(s, tower[0].Position + new Vector2(0.9f, 0.62f), speed);
-        Run(s, 1.5f);
+        Run(s, 2.5f);
         Check(tower.All(t => t.State != ToyState.Idle || t.IsOnFloor), $"still standing at speed {speed}");
     }
+});
+
+Test("toppling pieces gather speed smoothly and never jump", () =>
+{
+    foreach (var (id, clip) in new[] { ("beads-3", 0.65f), ("blocks-3", 1.1f) })
+    {
+        var root = JsonNode.Parse(stackJson)!;
+        root["board"]!["initialRadius"] = id == "beads-3" ? 0.65 : 0.95;
+        var s = new GulpSession(BoardData.Parse(root.ToJsonString()));
+        var tower = Tower(s, id);
+        Approach(s, tower[0].Position + new Vector2(0, clip), 5, () => tower[1].Lean > 0);
+        Check(tower[^1].Lean < 0.05f, "measure from the start of the lean");
+        var position = tower.Select(t => t.Position).ToArray();
+        var height = tower.Select(t => t.Elevation).ToArray();
+        var velocity = new Vector2[tower.Length];
+        for (var frame = 0; frame < 150; frame++)
+        {
+            s.Step(Frame);
+            for (var i = 1; i < tower.Length; i++)
+            {
+                var toy = tower[i];
+                if (toy.State != ToyState.Idle || toy.IsOnFloor)
+                    continue;
+                var now = (toy.Position - position[i]) / Frame;
+                Check((now - velocity[i]).Length() < 1.2f, $"{toy.Placement.Id} jerked sideways by {(now - velocity[i]).Length():0.0} units/s");
+                Check(toy.Elevation - height[i] < 0.02f, $"{toy.Placement.Id} hopped up");
+                Check(toy.Elevation < toy.Placement.Elevation + 0.2f, $"{toy.Placement.Id} rose above its place");
+                (position[i], velocity[i], height[i]) = (toy.Position, now, toy.Elevation);
+            }
+        }
+        Check(tower.All(t => t.State != ToyState.Idle || t.IsOnFloor), "came down");
+    }
+});
+
+Test("a toy drawn toward the wall stays reachable as the opening grows", () =>
+{
+    foreach (var type in stacks.Toys.Select(t => t.Type).Distinct())
+        for (var then = MathF.Max(stacks.InitialRadius, type.FitRadius); then <= stacks.MaxRadius; then += 0.01f)
+            for (var now = then; now <= stacks.MaxRadius; now += 0.01f)
+            {
+                var distance = Vector2.Distance(Rules.ClampToTray(new(99, 99), then, 12, 16), Rules.ClampToTray(new(99, 99), now, 12, 16));
+                Check(distance < Rules.TipDistance(now, type.FitRadius) || Rules.CanCollect(now, type.FitRadius, distance), $"{type.Id} {then} {now}");
+            }
 });
 
 Test("a falling tower knocks over the next one", () =>
@@ -287,11 +330,11 @@ Test("loose toys can always be reached, even in corners", () =>
 
 Test("stacked board clears, three rounds in a row", () => ClearThreeTimes(stacks, 6));
 
-Test("stacked board always clears after 200 clumsy, random starts", () =>
+Test("stacked board always clears after 1000 clumsy, random starts", () =>
 {
     // Seeds are independent; half the cores keeps the machine usable.
     var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
-    Parallel.For(0, 200, options, seed =>
+    Parallel.For(0, 1000, options, seed =>
     {
         var s = new GulpSession(stacks);
         var random = new Random(seed);
@@ -301,7 +344,16 @@ Test("stacked board always clears after 200 clumsy, random starts", () =>
             for (var i = random.Next(40); i > 0; i--) { s.Drag(velocity); s.Step(Frame); }
             s.Stop();
         }
-        Run(s, 2);
+        // Chain reactions take a while; wait until nothing has moved for a second.
+        var still = 0;
+        for (var i = 0; i < 1800 && still < 60; i++)
+        {
+            var before = s.Toys.Select(t => new Vector3(t.Position, t.Elevation)).ToArray();
+            s.Step(Frame);
+            var moved = s.Toys.Zip(before).Any(p => Vector3.Distance(new(p.First.Position, p.First.Elevation), p.Second) > 0.0001f);
+            still = moved ? 0 : still + 1;
+        }
+        Check(still == 60, $"seed {seed}: never settles");
         foreach (var toy in s.Toys.Where(t => t.State == ToyState.Idle && !t.IsOnFloor))
             Check(toy.Support is { State: ToyState.Idle }, $"seed {seed}: {toy.Placement.Id} hangs in the air");
         Clear(s, 6, $"seed {seed}");

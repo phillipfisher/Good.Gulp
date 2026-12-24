@@ -32,9 +32,22 @@ public sealed class ToyModel
     internal float FallSpeed;
     internal float UnderminedTime;
     internal float TipSpeed;
+    internal float Spin;
+    internal bool InFallingTower;  // moved by FallingTower until it breaks up
 
     /// <summary>0..1 through the swallow animation.</summary>
     public float Progress { get; internal set; }
+}
+
+/// <summary>The part of a stack above its bottom toy, leaning over as one piece before it breaks up.</summary>
+internal sealed class FallingTower
+{
+    public required ToyModel Bottom { get; init; }
+    public required Vector2 Direction { get; init; }
+    public required List<(ToyModel Toy, float Middle)> Toys { get; init; } // Middle: height above the pivot
+    public required float Stiffness { get; init; }
+    public float Angle;
+    public float Speed;
 }
 
 /// <summary>
@@ -59,11 +72,13 @@ public sealed class GulpSession
     private const float UndermineReach = 0.5f;    // a tower wobbles once this much of its base radius is over the lip
     private const float ToppleDelay = 0.06f;
     private const float HeadOnWobble = 0.15f;     // a clean, straight approach barely disturbs a tower
-    private const float HardLanding = 2f;         // falling faster than this shakes a tower apart
+    private const float HardLanding = 2f;         // round toys dropped faster than this do not stay stacked
+    private const float FirstLean = 0.12f;        // imbalance that starts a tower leaning, in radians
+    private const float BreakAngle = 0.45f;       // the leaning tower comes apart here
     private const float KnockSpeed = 1.2f;
     private const float SlideTime = 0.12f;
-    private const float SeparateSpeed = 6f;
-    private const float SpinSpeed = 7f;
+    private const float SeparateSpeed = 2.5f;     // sliding apart on the floor
+    private const float BrushSpeed = 0.8f;        // glancing off something in midair
     public const float LooseMargin = 0.3f;      // keeps loose toys out of corners the opening cannot reach
 
     private const float MaxSubstep = 1f / 120f; // fast drags cannot skip over a bead
@@ -71,6 +86,7 @@ public sealed class GulpSession
 
     private readonly BoardData _board;
     private readonly ToyModel[] _toys;
+    private readonly List<FallingTower> _falling = new();
     private Vector2 _target;
     private bool _steeringByKeys;
     private int _weight;
@@ -107,6 +123,7 @@ public sealed class GulpSession
         CollectedCount = _weight = 0;
         Elapsed = 0;
         Started = _steeringByKeys = false;
+        _falling.Clear();
         foreach (var toy in _toys)
         {
             toy.State = ToyState.Idle;
@@ -114,9 +131,9 @@ public sealed class GulpSession
             toy.Progress = 0;
             toy.Elevation = toy.Placement.Elevation;
             toy.Support = null;
-            toy.Loose = false;
+            toy.Loose = toy.InFallingTower = false;
             toy.Velocity = toy.LeanDirection = Vector2.Zero;
-            toy.Lean = toy.FallSpeed = toy.UnderminedTime = toy.TipSpeed = 0;
+            toy.Lean = toy.FallSpeed = toy.UnderminedTime = toy.TipSpeed = toy.Spin = 0;
         }
     }
 
@@ -169,6 +186,11 @@ public sealed class GulpSession
 
         foreach (var toy in _toys)
             UpdateToy(toy, dt);
+
+        // After the toys, so that pieces of a tower breaking up now are not moved twice.
+        for (var i = _falling.Count - 1; i >= 0; i--)
+            if (LeanFurther(_falling[i], dt))
+                _falling.RemoveAt(i);
     }
 
     private void Steer(float dt, Vector2 keys)
@@ -201,7 +223,7 @@ public sealed class GulpSession
             return;
         }
 
-        if (toy.State != ToyState.Idle)
+        if (toy.State != ToyState.Idle || toy.InFallingTower)
             return;
         var landing = toy.Loose || !toy.IsOnFloor ? Fall(toy, dt) : 0;
         if (!toy.IsOnFloor || TryReserve(toy))
@@ -211,8 +233,8 @@ public sealed class GulpSession
         var distance = Vector2.Distance(HolePosition, toy.Position);
         if (IsLoaded(toy))
         {
-            // Dropped onto solid floor, or undercut at the edge: either way the tower comes apart.
-            if (landing > HardLanding || IsUndermined(toy, distance, dt))
+            // Undercut at the edge, or a round toy dropped onto solid floor.
+            if (IsUndermined(toy, distance, dt) || (landing > HardLanding && type.SupportReach < 0.5f))
                 Topple(toy, Direction(HolePosition - toy.Position));
         }
         else
@@ -252,7 +274,7 @@ public sealed class GulpSession
         var wasOn = toy.Support;
         toy.Support = FindSupport(toy);
         if (wasOn is { State: ToyState.Idle } && toy.Support != wasOn && !toy.Loose)
-            Release(toy, Direction(toy.Position - wasOn.Position) * 1.5f); // rolls off the side it overhangs
+            Release(toy, Direction(toy.Position - wasOn.Position), 0.4f, 1.5f); // rolls off the side it overhangs
 
         var rest = toy.Support?.Top ?? 0;
         var landing = 0f;
@@ -268,9 +290,7 @@ public sealed class GulpSession
         if (!toy.Loose)
             return landing;
 
-        toy.Position += toy.Velocity * dt + Separation(toy, dt);
-        var margin = toy.Placement.Type.FitRadius + LooseMargin;
-        toy.Position = Rules.ClampToTray(toy.Position, margin, _board.Width, _board.Depth);
+        MoveWithinReach(toy, toy.Position + toy.Velocity * dt + Separation(toy, dt));
         if (toy.IsOnFloor)
         {
             // Rock onto the nearest flat face. Every toy looks the same upside down.
@@ -279,17 +299,27 @@ public sealed class GulpSession
         }
         else if (toy.Support is null || toy.Elevation > rest)
         {
-            toy.Lean += SpinSpeed * dt;
+            toy.Lean += toy.Spin * dt;
         }
         return landing;
     }
 
-    private static void Release(ToyModel toy, Vector2 velocity)
+    // Falling and sliding stop short of walls and corners, where the opening could not get under a toy.
+    // A toy the opening has already drawn past that line is never dragged back.
+    private void MoveWithinReach(ToyModel toy, Vector2 position)
+    {
+        var margin = toy.Placement.Type.FitRadius + LooseMargin;
+        var limit = Vector2.Max(Vector2.Abs(toy.Position), new Vector2(_board.Width / 2 - margin, _board.Depth / 2 - margin));
+        toy.Position = Vector2.Clamp(position, -limit, limit);
+    }
+
+    private static void Release(ToyModel toy, Vector2 direction, float speed, float spin)
     {
         toy.Loose = true;
-        toy.Velocity = velocity;
+        toy.Velocity = direction * speed;
+        toy.Spin = spin;
         if (toy.Lean == 0)
-            toy.LeanDirection = Direction(velocity);
+            toy.LeanDirection = direction;
     }
 
     private ToyModel? FindSupport(ToyModel toy)
@@ -310,21 +340,35 @@ public sealed class GulpSession
     private Vector2 Separation(ToyModel toy, float dt)
     {
         var push = Vector2.Zero;
+        var speed = toy.IsOnFloor ? SeparateSpeed : BrushSpeed;
         foreach (var other in _toys)
         {
-            if (other == toy || other.State != ToyState.Idle ||
-                other.Top <= toy.Elevation + 0.02f || toy.Top <= other.Elevation + 0.02f)
+            // Pieces of the same fall may brush in midair; pushing them apart there looks like a jump.
+            if (!Overlaps(toy, other) || (other.Loose && !toy.IsOnFloor && !other.IsOnFloor))
                 continue;
+            if (toy.Velocity.Length() > KnockSpeed)
+                Knock(other, Direction(toy.Velocity));
             var away = toy.Position - other.Position;
-            var distance = away.Length();
-            var overlap = toy.Placement.Type.BodyRadius + other.Placement.Type.BodyRadius - distance;
-            if (overlap <= 0)
-                continue;
-            if (toy.Velocity.Length() > KnockSpeed && !other.Loose && (other.Support is not null || IsLoaded(other)))
-                Topple(Bottom(other), Direction(toy.Velocity)); // one tower can bring down the next
-            push += (distance > 0.001f ? away / distance : Vector2.UnitX) * MathF.Min(overlap, SeparateSpeed * dt);
+            var overlap = toy.Placement.Type.BodyRadius + other.Placement.Type.BodyRadius - away.Length();
+            push += Direction(away) * MathF.Min(overlap, speed * dt);
         }
-        return Limit(push, SeparateSpeed * dt);
+        return Limit(push, speed * dt);
+    }
+
+    private static bool Overlaps(ToyModel toy, ToyModel other)
+    {
+        if (other == toy || other.State != ToyState.Idle ||
+            other.Top <= toy.Elevation + 0.02f || toy.Top <= other.Elevation + 0.02f)
+            return false;
+        var reach = toy.Placement.Type.BodyRadius + other.Placement.Type.BodyRadius;
+        return Vector2.DistanceSquared(toy.Position, other.Position) < reach * reach;
+    }
+
+    // One tower can bring down the next.
+    private void Knock(ToyModel other, Vector2 direction)
+    {
+        if (!other.Loose && !other.InFallingTower && (other.Support is not null || IsLoaded(other)))
+            Topple(Bottom(other), direction);
     }
 
     private bool IsLoaded(ToyModel toy)
@@ -352,15 +396,59 @@ public sealed class GulpSession
     private void Topple(ToyModel bottom, Vector2 direction)
     {
         bottom.UnderminedTime = 0;
-        var side = new Vector2(-direction.Y, direction.X);
+        var toys = new List<(ToyModel, float)>();
+        var height = 0f;
         foreach (var toy in _toys)
         {
-            if (toy.State != ToyState.Idle || !StandsOn(toy, bottom))
+            if (toy.State != ToyState.Idle || toy.Loose || toy.InFallingTower || !StandsOn(toy, bottom))
                 continue;
-            // Higher toys are thrown further; alternating sides fans the pieces out.
-            side = -side;
-            Release(toy, direction * MathF.Min(5, 1.2f + 1.3f * toy.Elevation) + side * 0.7f);
+            toy.InFallingTower = true;
+            if (toy.Lean == 0)
+                toy.LeanDirection = direction;
+            toys.Add((toy, toy.Elevation - bottom.Top + toy.Placement.Type.Height / 2));
+            height = MathF.Max(height, toy.Top - bottom.Top);
         }
+        if (toys.Count > 0)
+            _falling.Add(new FallingTower
+            {
+                Bottom = bottom,
+                Direction = direction,
+                Toys = toys,
+                Stiffness = 1.5f * Gravity / MathF.Max(height, 0.5f), // a tall tower goes over more slowly
+            });
+    }
+
+    /// <summary>Tips the tower over the edge of its bottom toy, starting from rest. True once it has broken up.</summary>
+    private bool LeanFurther(FallingTower tower, float dt)
+    {
+        tower.Speed += tower.Stiffness * (tower.Angle + FirstLean) * dt;
+        tower.Angle += tower.Speed * dt;
+        var type = tower.Bottom.Placement.Type;
+        var edge = type.BodyRadius * type.SupportReach;
+        var (sin, cos) = MathF.SinCos(tower.Angle);
+        var breaks = tower.Angle >= BreakAngle || tower.Bottom.State != ToyState.Idle;
+        var side = new Vector2(-tower.Direction.Y, tower.Direction.X);
+
+        foreach (var (toy, middle) in tower.Toys)
+        {
+            MoveWithinReach(toy, tower.Bottom.Position + tower.Direction * (edge * (1 - cos) + middle * sin));
+            toy.Elevation = tower.Bottom.Top + edge * sin + middle * cos - toy.Placement.Type.Height / 2;
+            toy.Lean = tower.Angle;
+            foreach (var other in _toys)
+                if (!other.InFallingTower && other != tower.Bottom && Overlaps(toy, other))
+                    Knock(other, tower.Direction);
+            if (!breaks)
+                continue;
+
+            // Each piece carries on with exactly the motion it already had.
+            toy.InFallingTower = false;
+            toy.Support = null;
+            Release(toy, tower.Direction, tower.Speed * (edge * sin + middle * cos), tower.Speed);
+            toy.FallSpeed = tower.Speed * (middle * sin - edge * cos);
+            side = -side;
+            toy.Velocity += side * (0.3f * tower.Angle / BreakAngle);
+        }
+        return breaks;
     }
 
     private static ToyModel Bottom(ToyModel toy)

@@ -7,7 +7,7 @@ An original, offline, family-friendly 3D collection game experiment from Good Ga
 Drag anywhere to move the opening. It swallows toys that fit, grows, and then fits bigger ones.
 
 - **Tray 1** is the original flat board of 36 toys.
-- **Tray 2** has 75 toys in towers up to 4.5 units tall. Go straight under a tower to swallow all of it. Clip or hesitate at its edge and it topples, possibly into the next one. Leave halfway through and the rest drops and breaks apart. Towers whose bottom toy is still too big stay standing.
+- **Tray 2** has 75 toys in towers up to 4.5 units tall. Go straight under a tower to swallow all of it. Clip or hesitate at its edge and it topples, possibly into the next one. Leave halfway through and the rest drops to the floor; beads then topple, while blocks may stay standing. Towers whose bottom toy is still too big stay standing.
 
 - [Specification and acceptance criteria](docs/POC.md)
 - [Asset notes](assets/poc/README.md)
@@ -126,7 +126,7 @@ Godot labels C# export to Android and iOS experimental. The APK requests no Andr
 ## Tuning and deviations
 
 - No suction. A toy moves only once its center loses support at the lip (distance² + fit² < opening²), then slides in, accelerating from rest. This replaces the attraction zone in the spec, which playtesting showed pulled big toys in unnaturally.
-- Towers topple when the opening undercuts their edge for a moment, land after a drop, or are hit by falling toys. A clean, straight approach barely disturbs them. Round beads hardly support each other off-center.
+- Towers topple when the opening undercuts their edge for a moment or falling toys hit them; bead towers also topple when dropped. They lean over from rest as one piece, then break up, and each toy keeps the motion it had. An earlier version launched the pieces, which looked like jumping. A clean, straight approach barely disturbs them. Round beads hardly support each other off-center.
 - Swallow animation: 0.28 s (spec: about 0.25 s).
 - Movement: 28 units/s cap with about 0.04 s of smoothing. A target more than 2.5 units ahead is cut back, and releasing discards whatever is left.
 - The clock starts at the first movement, not at launch.
@@ -136,11 +136,11 @@ Godot labels C# export to Android and iOS experimental. The APK requests no Andr
 
 ## How stacks work
 
-A board entry with a `stack` list builds a tower from the floor up (see `assets/poc/stack-tray.json`). Stacks follow simple deterministic rules in `scripts/Core/GulpSession.cs`, not a physics engine: only toys on the floor can be swallowed, unsupported toys fall, and toppled toys tumble, slide clear of each other and stay out of unreachable corners. A test plays 200 random, clumsy games and checks that every one can still be cleared. On this tray the camera tilts to 50 degrees, alternate layers are paler, and the rim shows faintly through towers in front of it.
+A board entry with a `stack` list builds a tower from the floor up (see `assets/poc/stack-tray.json`). Stacks follow simple deterministic rules in `scripts/Core/GulpSession.cs`, not a physics engine: only toys on the floor can be swallowed, unsupported toys fall, and toppled toys tumble, slide clear of each other and stay out of unreachable corners. A test plays 1,000 random, clumsy games and checks that every one can still be cleared. On this tray the camera tilts to 50 degrees, alternate layers are paler, and the rim shows faintly through towers in front of it.
 
 ## Known limitations
 
-- **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 10.8 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. (That swipe time predates the no-suction rules.) The bot takes 18.6 s on tray 2. A person's first round will be slower, but this needs a playtest.
+- **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 10.8 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. (That swipe time predates the no-suction rules.) The bot takes 24.8 s on tray 2. A person's first round will be slower, but this needs a playtest.
 - Towers whose bottom toy is still too big do not react to the opening at all. Tumbling is approximate, so falling toys can briefly overlap.
 - Sound was confirmed working by the owner; it has not been checked on a phone.
 - In portrait on tall phones the tray fills the width, leaving empty space above and below.

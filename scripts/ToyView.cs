@@ -39,9 +39,10 @@ public sealed class ToyView
         {
             var lean = _toy.LeanDirection;
             tumble = new Basis(new Vector3(lean.Y, 0, -lean.X).Normalized(), _toy.Lean);
-            // Turn about the middle, raised so that the lowest edge stays on the surface.
+            // Turn about the middle; near the floor, rise just enough that no edge sinks into it.
             if (type.Height < 2 * type.BodyRadius)
-                lift = Mathf.Abs(Mathf.Cos(_toy.Lean)) * type.Height / 2 + Mathf.Abs(Mathf.Sin(_toy.Lean)) * type.BodyRadius - type.Height / 2;
+                lift = Mathf.Max(0, Mathf.Abs(Mathf.Cos(_toy.Lean)) * type.Height / 2 +
+                    Mathf.Abs(Mathf.Sin(_toy.Lean)) * type.BodyRadius - type.Height / 2 - _toy.Elevation);
         }
 
         var swallow = new Basis(axis, p * TiltRadians).Scaled(Vector3.One * Mathf.Lerp(1, EndScale, p));
