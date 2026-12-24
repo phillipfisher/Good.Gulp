@@ -142,7 +142,7 @@ A board entry with a `stack` list builds a tower from the floor up (see `assets/
 
 ## How the explore map works
 
-`assets/poc/explore-tray.json` adds three things to the board format. `ring`, `grid` and `line` place many copies of a toy or stack from one entry; `mats` are the named colored places; and `board.follow` turns on the following camera (`view` is the width shown at the start, `viewPerRadius` how much it widens as the opening grows). Dragging one-to-one would mean endless swiping on a map this size, so such boards use hold-and-pull steering instead. Full speed is 150 units from the press on a 540-unit-wide screen, and half a pull gives about 30% of it. The first version reached full speed at 70, which the owner found too abrupt with a mouse.
+`assets/poc/explore-tray.json` adds three things to the board format. `ring`, `grid` and `line` place many copies of a toy or stack from one entry; `mats` are the named colored places; and `board.follow` turns on the following camera (`view` is the width shown at the start, `viewPerRadius` how much it widens as the opening grows). Dragging one-to-one would mean endless swiping on a map this size, so such boards use hold-and-pull steering instead. Full speed is 150 units from the press on a 540-unit-wide screen, and half a pull gives about 30% of it. The first version reached full speed at 70, which the owner found too abrupt with a mouse. A full pull is 20% faster than the arrow keys.
 
 Toys at rest are skipped until something disturbs them, so all 620 cost about 0.01 ms of rules time per frame on this PC. Tests check that no toys overlap at the start, that every toy can be reached at every size, and that 40 random, clumsy games can all be cleared.
 

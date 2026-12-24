@@ -25,6 +25,7 @@ public partial class Game : Node3D
 
     // Only on boards larger than the screen.
     private const float PullDeadZone = 8;
+    private const float PullSpeed = 1.2f; // relative to the arrow keys
     private const int LookInterval = 10; // frames
     private readonly HashSet<string> _found = new();
     private readonly HashSet<string> _fitting = new();
@@ -197,7 +198,7 @@ public partial class Game : Node3D
     private Vec2 PullDirection()
     {
         var strength = Mathf.Max(0, _pull.Length() - PullDeadZone) / (Guide.StickLength - PullDeadZone);
-        var steer = _pull.Normalized() * Mathf.Pow(strength, 1.6f);
+        var steer = _pull.Normalized() * PullSpeed * Mathf.Pow(strength, 1.6f);
         return new Vec2(steer.X, steer.Y);
     }
 
