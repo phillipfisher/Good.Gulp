@@ -69,6 +69,8 @@ Use `--self-test=input`, `=layout` or `=play` for one part. Without `--headless`
 
 ## Export
 
+Godot 4.8 prints `EditorSettings not instantiated yet ... shutdown_adb_on_exit` when the editor or an export closes. It comes from the engine and did not affect any result here.
+
 Create the output folder first (`build/` is git-ignored), then use the preset name:
 
 ```powershell
