@@ -1,0 +1,44 @@
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Side"]
+albedo_color = Color(0.55, 0.42, 0.72, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Skin"]
+albedo_color = Color(0.97, 0.93, 0.84, 1)
+roughness = 0.85
+
+[sub_resource type="CylinderMesh" id="M0"]
+material = SubResource("Side")
+top_radius = 1.74
+bottom_radius = 1.74
+height = 1.4
+radial_segments = 40
+
+[sub_resource type="CylinderMesh" id="M1"]
+material = SubResource("Skin")
+top_radius = 1.8
+bottom_radius = 1.8
+height = 0.2
+radial_segments = 40
+
+[sub_resource type="CylinderMesh" id="M2"]
+material = SubResource("Skin")
+top_radius = 1.8
+bottom_radius = 1.8
+height = 0.2
+radial_segments = 40
+
+[node name="Drum" type="Node3D"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.8, 0)
+mesh = SubResource("M0")
+
+[node name="Top" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.5, 0)
+mesh = SubResource("M1")
+
+[node name="Base" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.1, 0)
+mesh = SubResource("M2")

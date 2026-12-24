@@ -1,4 +1,7 @@
+using System;
+using System.Linq;
 using Godot;
+using GoodGulp.Core;
 using Vec2 = System.Numerics.Vector2;
 
 namespace GoodGulp;
@@ -8,26 +11,47 @@ public partial class TrayView : Node3D
 {
     public const float WellDepth = 1.3f;
     public const float FrameWidth = 0.6f;
+    private const int MaxMats = 16; // as in floor.gdshader
     private const float FrameHeight = 0.15f; // plus the rounded top
 
     private static readonly StringName HoleCenter = "hole_center";
     private static readonly StringName HoleRadius = "hole_radius";
 
-    private readonly Node3D _hole = new() { Name = "Hole" };
+    private Node3D _hole = null!;
     private ShaderMaterial _floor = null!;
     private MeshInstance3D _ghostRim = null!;
 
-    /// <summary>Whether the rim shows faintly through toys standing in front of it.</summary>
-    public bool ShowRimThroughToys { set => _ghostRim.Visible = value; }
+    /// <summary>The well gets deeper as the opening grows, so that it can hide large toys.</summary>
+    public static float DepthAt(float radius) => WellDepth * DepthScale(radius);
 
-    public void Build(float width, float depth, Color tray, Color frame, Color hole, Color rim)
+    private static float DepthScale(float radius) => Mathf.Max(1, radius / 1.5f);
+
+    /// <summary>Builds the tray for a board, replacing any earlier one.</summary>
+    public void Build(BoardData board)
     {
-        _floor = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/floor.gdshader") };
-        _floor.SetShaderParameter("color", tray);
-        AddMesh(this, new PlaneMesh { Size = new Vector2(width + FrameWidth, depth + FrameWidth) }, _floor, Vector3.Zero);
+        foreach (var old in GetChildren())
+        {
+            RemoveChild(old);
+            old.QueueFree();
+        }
 
-        BuildFrame(width / 2 + FrameWidth / 2, depth / 2 + FrameWidth / 2, Matte(frame));
-        BuildHole(hole, rim);
+        Color Palette(string name) => Color.FromHtml(board.Palette[name]);
+        _floor = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/floor.gdshader") };
+        _floor.SetShaderParameter("color", Palette("tray"));
+        if (board.Mats.Count > MaxMats)
+            throw new FormatException($"A board can have at most {MaxMats} mats");
+        // The shader expects full-length arrays.
+        var mats = board.Mats.Select(m => new Vector3(m.Center.X, m.Center.Y, m.Radius));
+        var colors = board.Mats.Select(m => Color.FromHtml(m.Color));
+        _floor.SetShaderParameter("mats", mats.Concat(new Vector3[MaxMats]).Take(MaxMats).ToArray());
+        _floor.SetShaderParameter("mat_colors", colors.Concat(new Color[MaxMats]).Take(MaxMats).ToArray());
+        _floor.SetShaderParameter("mat_count", board.Mats.Count);
+        _floor.SetShaderParameter("dot_spacing", board.Follow is null ? 0f : 2f);
+        AddMesh(this, new PlaneMesh { Size = new Vector2(board.Width + FrameWidth, board.Depth + FrameWidth) }, _floor, Vector3.Zero);
+
+        BuildFrame(board.Width / 2 + FrameWidth / 2, board.Depth / 2 + FrameWidth / 2, DepthAt(board.MaxRadius), Matte(Palette("frame")));
+        BuildHole(Palette("hole"), Palette("rim"));
+        _ghostRim.Visible = board.Toys.Any(toy => toy.Elevation > 0 || toy.Type.Height > 2);
     }
 
     public void ShowHole(Vec2 position, float radius)
@@ -35,12 +59,13 @@ public partial class TrayView : Node3D
         _floor.SetShaderParameter(HoleCenter, new Vector2(position.X, position.Y));
         _floor.SetShaderParameter(HoleRadius, radius);
         _hole.Position = new Vector3(position.X, 0, position.Y);
-        _hole.Scale = new Vector3(radius, 1, radius);
+        _hole.Scale = new Vector3(radius, DepthScale(radius), radius);
     }
 
     // Built at radius 1 and scaled to the opening.
     private void BuildHole(Color hole, Color rim)
     {
+        _hole = new Node3D { Name = "Hole" };
         AddChild(_hole);
         var wall = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/well.gdshader") };
         wall.SetShaderParameter("color", hole);
@@ -69,11 +94,11 @@ public partial class TrayView : Node3D
         _ghostRim.Scale = new Vector3(1, 0.1f, 1);
     }
 
-    private void BuildFrame(float x, float z, Material material)
+    private void BuildFrame(float x, float z, float depth, Material material)
     {
         const float radius = FrameWidth / 2;
-        const float wall = FrameHeight + WellDepth;
-        const float middle = FrameHeight - wall / 2;
+        var wall = FrameHeight + depth;
+        var middle = FrameHeight - wall / 2;
         // Below the floor only the outer half exists, so the frame never shows inside the well at the tray's edge.
         const float skirt = FrameWidth / 2;
         const float outward = FrameWidth / 4;

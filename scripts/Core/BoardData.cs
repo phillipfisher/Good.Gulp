@@ -14,6 +14,12 @@ public sealed record ToyType(string Id, string Scene, float FitRadius, int Weigh
 /// <param name="Layer">Position within its stack, counted from the floor.</param>
 public sealed record ToyPlacement(string Id, ToyType Type, Vector2 Position, float Elevation = 0, int Layer = 0);
 
+/// <summary>A colored circle on the floor that marks a district.</summary>
+public sealed record FloorMat(string Name, Vector2 Center, float Radius, string Color);
+
+/// <summary>For boards larger than the screen: the camera shows View units across, plus PerRadius for each unit the opening grows.</summary>
+public sealed record FollowView(float View, float PerRadius);
+
 /// <summary>Parsed, validated board file. Vector2 is (world X, world Z) throughout Core.</summary>
 public sealed class BoardData
 {
@@ -25,6 +31,8 @@ public sealed class BoardData
     public required float GrowthPerWeight { get; init; }
     public required float CameraTilt { get; init; }
     public required IReadOnlyDictionary<string, string> Palette { get; init; }
+    public required FollowView? Follow { get; init; } // null: the whole board fits the screen
+    public required IReadOnlyList<FloorMat> Mats { get; init; }
     public required IReadOnlyList<ToyPlacement> Toys { get; init; }
 
     // Read by hand rather than by reflection, so trimmed/AOT mobile builds need no serializer metadata.
@@ -58,22 +66,31 @@ public sealed class BoardData
         foreach (var o in root.GetProperty("objects").EnumerateArray())
         {
             var id = o.GetProperty("id").GetString()!;
-            if (!o.TryGetProperty("stack", out var stack))
+            var many = o.TryGetProperty("ring", out _) || o.TryGetProperty("grid", out _) || o.TryGetProperty("line", out _);
+            foreach (var position in Positions(o))
             {
-                toys.Add(new ToyPlacement(id, FindType(o.GetProperty("type")), Point(o)));
-                continue;
-            }
+                if (!o.TryGetProperty("stack", out var stack))
+                {
+                    toys.Add(new ToyPlacement(many ? $"{id}/{toys.Count}" : id, FindType(o.GetProperty("type")), position));
+                    continue;
+                }
 
-            // A stack lists its toys from the floor up.
-            var elevation = 0f;
-            var layer = 0;
-            foreach (var item in stack.EnumerateArray())
-            {
-                var type = FindType(item);
-                toys.Add(new ToyPlacement($"{id}/{toys.Count}", type, Point(o), elevation, layer++));
-                elevation += type.Height;
+                // A stack lists its toys from the floor up.
+                var elevation = 0f;
+                var layer = 0;
+                foreach (var item in stack.EnumerateArray())
+                {
+                    var type = FindType(item);
+                    toys.Add(new ToyPlacement($"{id}/{toys.Count}", type, position, elevation, layer++));
+                    elevation += type.Height;
+                }
             }
         }
+
+        var mats = new List<FloorMat>();
+        if (root.TryGetProperty("mats", out var matList))
+            foreach (var m in matList.EnumerateArray())
+                mats.Add(new FloorMat(m.GetProperty("name").GetString()!, Point(m), Float(m, "radius"), m.GetProperty("color").GetString()!));
 
         var board = root.GetProperty("board");
         var data = new BoardData
@@ -85,11 +102,46 @@ public sealed class BoardData
             MaxRadius = Float(board, "maxRadius"),
             GrowthPerWeight = Float(board, "growthPerWeight"),
             CameraTilt = board.TryGetProperty("cameraTilt", out var tilt) ? tilt.GetSingle() : 65,
+            Follow = board.TryGetProperty("follow", out var follow)
+                ? new FollowView(Float(follow, "view"), Float(follow, "viewPerRadius"))
+                : null,
+            Mats = mats,
             Palette = palette,
             Toys = toys,
         };
         data.Validate();
         return data;
+    }
+
+    // One entry can place many copies: around a ring, in a centered grid, or along a line.
+    private static IEnumerable<Vector2> Positions(JsonElement o)
+    {
+        var center = Point(o);
+        if (o.TryGetProperty("ring", out var ring))
+        {
+            var count = ring.GetProperty("count").GetInt32();
+            for (var i = 0; i < count; i++)
+            {
+                var (sin, cos) = MathF.SinCos(MathF.Tau * i / count);
+                yield return center + new Vector2(sin, cos) * Float(ring, "radius");
+            }
+        }
+        else if (o.TryGetProperty("grid", out var grid))
+        {
+            var (columns, rows) = (grid.GetProperty("columns").GetInt32(), grid.GetProperty("rows").GetInt32());
+            for (var row = 0; row < rows; row++)
+                for (var column = 0; column < columns; column++)
+                    yield return center + new Vector2(column - (columns - 1) / 2f, row - (rows - 1) / 2f) * Float(grid, "spacing");
+        }
+        else if (o.TryGetProperty("line", out var line))
+        {
+            for (var i = 0; i < line.GetProperty("count").GetInt32(); i++)
+                yield return center + new Vector2(Float(line, "dx"), Float(line, "dz")) * i;
+        }
+        else
+        {
+            yield return center;
+        }
     }
 
     private void Validate()

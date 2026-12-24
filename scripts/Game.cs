@@ -13,6 +13,7 @@ public partial class Game : Node3D
     {
         "res://assets/poc/toy-tray.json",
         "res://assets/poc/stack-tray.json",
+        "res://assets/poc/explore-tray.json",
     };
 
     private readonly List<ToyView> _toys = new();
@@ -21,6 +22,14 @@ public partial class Game : Node3D
     private PlopPlayer _plops = null!;
     private BoardData _board = null!;
     private int _boardIndex;
+
+    // Only on boards larger than the screen.
+    private const float PullDeadZone = 8;
+    private const int LookInterval = 10; // frames
+    private readonly HashSet<string> _found = new();
+    private readonly HashSet<string> _fitting = new();
+    private Vector2 _pull;
+    private int _untilLook;
 
     public GulpSession Session { get; private set; } = null!;
     public TrayCamera Camera { get; private set; } = null!;
@@ -39,11 +48,10 @@ public partial class Game : Node3D
         _plops = GetNode<PlopPlayer>("Plops");
 
         GetNode<WorldEnvironment>("Environment").Environment.BackgroundColor = Palette("background");
-        _tray.Build(_board.Width, _board.Depth, Palette("tray"), Palette("frame"), Palette("hole"), Palette("rim"));
         Hud.Build(Palette("text"), Palette("tray"), Palette("rim"));
 
         Pointer.Dragged += OnDragged;
-        Pointer.Released += () => Session.Stop();
+        Pointer.Released += OnReleased;
         Pointer.IsBlocked = Hud.IsOverControl;
         Hud.RestartPressed += Restart;
         Hud.SoundToggled += on => _plops.Enabled = on;
@@ -58,13 +66,48 @@ public partial class Game : Node3D
 
     public override void _Process(double delta)
     {
-        Session.Step((float)delta, KeyDirection());
+        var steer = KeyDirection();
+        if (_pull.Length() > PullDeadZone)
+            steer = new Vec2(_pull.X, _pull.Y) / Guide.StickLength;
+        Session.Step((float)delta, steer);
         _tray.ShowHole(Session.HolePosition, Session.Radius);
         foreach (var toy in _toys)
-            toy.Refresh(Session.HolePosition);
+            toy.Refresh(Session.HolePosition, Session.Radius);
+
+        if (_board.Follow is null)
+            return;
+        Camera.Follow(Hud.PlayArea, _board, Session.HolePosition, Session.Radius, (float)delta);
+        if (--_untilLook <= 0)
+            LookAround();
     }
 
-    // Every board shares the first one's size and palette; only toys, growth and camera tilt differ.
+    // Announces places and sizes as they are reached, and points the way when nothing on screen fits.
+    private void LookAround()
+    {
+        _untilLook = LookInterval;
+        foreach (var mat in _board.Mats)
+            if (Vec2.Distance(mat.Center, Session.HolePosition) < mat.Radius && _found.Add(mat.Name))
+                Hud.Guide.Say($"{mat.Name}: {_found.Count} of {_board.Mats.Count} places");
+
+        ToyModel? nearest = null;
+        var seen = false;
+        foreach (var toy in Session.Toys)
+        {
+            var type = toy.Placement.Type;
+            if (toy.State != ToyState.Idle || !toy.IsOnFloor || !Rules.Fits(Session.Radius, type.FitRadius))
+                continue;
+            if (_fitting.Add(type.Id) && Session.CollectedCount > 0)
+                Hud.Guide.Say($"You can swallow {type.Id}s now!");
+            seen |= Hud.PlayArea.HasPoint(OnScreen(toy.Position));
+            if (nearest is null || Vec2.Distance(toy.Position, Session.HolePosition) < Vec2.Distance(nearest.Position, Session.HolePosition))
+                nearest = toy;
+        }
+        Hud.Guide.PointAt(seen || nearest is null ? null : OnScreen(nearest.Position));
+    }
+
+    private Vector2 OnScreen(Vec2 position) => Camera.UnprojectPosition(new Vector3(position.X, 0, position.Y));
+
+    // Every board shares the first one's palette.
     private void LoadBoard(int index)
     {
         _boardIndex = index;
@@ -90,9 +133,8 @@ public partial class Game : Node3D
             _toys.Add(new ToyView(toy, node));
         }
 
-        _tray.ShowRimThroughToys = _board.Toys.Any(toy => toy.Elevation > 0);
+        _tray.Build(_board);
         Hud.ShowTray(index + 1);
-        FitView();
         Restart();
     }
 
@@ -114,20 +156,44 @@ public partial class Game : Node3D
         Session.Restart();
         Hud.HideCleared();
         ShowCount();
+        _found.Clear();
+        _fitting.Clear();
+        _untilLook = 0;
+        Hud.Guide.Clear();
+        FitView();
+        if (_board.Follow is not null)
+            Hud.Guide.Say("Hold and pull to explore");
     }
 
     private void ShowCount() => Hud.ShowCount(Session.CollectedCount, Session.Toys.Count);
 
     private void OnDragged(Vector2 from, Vector2 to)
     {
+        if (_board.Follow is not null)
+        {
+            // The far end of the stick trails the finger, so that turning around takes effect at once.
+            _pull = (_pull + to - from).LimitLength(Guide.StickLength);
+            Hud.Guide.ShowStick(to, _pull);
+            return;
+        }
         var delta = Camera.ToGround(to) - Camera.ToGround(from);
         Session.Drag(new Vec2(delta.X, delta.Z));
+    }
+
+    private void OnReleased()
+    {
+        _pull = Vector2.Zero;
+        Hud.Guide.ShowStick(null, _pull);
+        Session.Stop();
     }
 
     private void FitView()
     {
         Hud.Fit();
-        Camera.Fit(Hud.PlayArea, _board.CameraTilt, _board.Toys);
+        if (_board.Follow is null)
+            Camera.Fit(Hud.PlayArea, _board.CameraTilt, _board.Toys);
+        else
+            Camera.Follow(Hud.PlayArea, _board, Session.HolePosition, Session.Radius, 0);
     }
 
     private static Vec2 KeyDirection()

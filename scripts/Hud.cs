@@ -26,6 +26,7 @@ public partial class Hud : CanvasLayer
     public Button TrayButton { get; private set; } = null!;
     public Button NextTrayButton { get; private set; } = null!;
     public Button PlayAgainButton { get; private set; } = null!;
+    public Guide Guide { get; private set; } = null!;
     public bool IsClearedShown => _panel.Visible;
     public string CountText => _count.Text;
 
@@ -38,8 +39,11 @@ public partial class Hud : CanvasLayer
         _root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
 
-        _count.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        Guide = new Guide(text, Backing(surface));
+        _root.AddChild(Guide);
+        _count.SizeFlagsHorizontal = Control.SizeFlags.Expand;
         _count.VerticalAlignment = VerticalAlignment.Center;
+        _count.AddThemeStyleboxOverride("normal", Backing(surface));
         SoundButton = MakeButton("Sound", 88);
         SoundButton.ToggleMode = true;
         SoundButton.ButtonPressed = true;
@@ -115,6 +119,7 @@ public partial class Hud : CanvasLayer
 
         var top = ButtonHeight + 2 * Padding;
         PlayArea = new Rect2(safe.Position + new Vector2(0, top), safe.Size - new Vector2(0, top));
+        Guide.Area = PlayArea;
     }
 
     private Rect2 SafeRect(Window window)
@@ -125,6 +130,15 @@ public partial class Hud : CanvasLayer
         var safe = DisplayServer.GetDisplaySafeArea();
         var scale = visible.Size / window.Size;
         return visible.Intersection(new Rect2(safe.Position * scale, safe.Size * scale));
+    }
+
+    // Keeps text readable over toys, without taking up layout space.
+    private static StyleBoxFlat Backing(Color color)
+    {
+        var box = new StyleBoxFlat { BgColor = new Color(color, 0.85f) };
+        box.SetCornerRadiusAll(14);
+        box.SetExpandMarginAll(8);
+        return box;
     }
 
     private static Button MakeButton(string text, float width) => new()

@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Ball"]
+albedo_color = Color(0.93, 0.42, 0.52, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Band"]
+albedo_color = Color(0.98, 0.94, 0.86, 1)
+roughness = 0.85
+
+[sub_resource type="SphereMesh" id="M0"]
+material = SubResource("Ball")
+radius = 2.25
+height = 4.5
+radial_segments = 40
+rings = 20
+
+[sub_resource type="CylinderMesh" id="M1"]
+material = SubResource("Band")
+top_radius = 2.3
+bottom_radius = 2.3
+height = 0.5
+radial_segments = 40
+
+[node name="Ball" type="Node3D"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.3, 0)
+mesh = SubResource("M0")
+
+[node name="Band" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.3, 0)
+mesh = SubResource("M1")

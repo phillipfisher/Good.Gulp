@@ -21,6 +21,13 @@ public static class Rules
     public static float TipDistance(float openingRadius, float fitRadius) =>
         MathF.Sqrt(MathF.Max(0, openingRadius * openingRadius - fitRadius * fitRadius));
 
+    /// <summary>
+    /// How far from the walls falling and sliding toys must stay, so that even the largest opening, which cannot get
+    /// its own center into a corner, still tips them in.
+    /// </summary>
+    public static float LooseMargin(float fitRadius, float maxRadius) =>
+        MathF.Max(fitRadius + 0.3f, maxRadius - TipDistance(maxRadius, fitRadius) / MathF.Sqrt(2) + 0.05f);
+
     public static float TargetRadius(float initial, float max, float growthPerWeight, int weight) =>
         MathF.Min(max, MathF.Sqrt(initial * initial + growthPerWeight * weight));
 

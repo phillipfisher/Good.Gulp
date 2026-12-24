@@ -33,6 +33,7 @@ public sealed class ToyModel
     internal float UnderminedTime;
     internal float TipSpeed;
     internal float Spin;
+    internal bool Resting;         // loose, but has come to a stop
     internal bool InFallingTower;  // moved by FallingTower until it breaks up
 
     /// <summary>0..1 through the swallow animation.</summary>
@@ -63,11 +64,12 @@ public sealed class GulpSession
     private const float MaxLead = 2.5f;
 
     private const float RadiusEaseTime = 0.05f; // ~95% of the way in 0.15 s
-    public const float SwallowTime = 0.28f;
+    private const float SwallowTime = 0.28f;
 
     // Simple balance rules, not rigid bodies, so every round stays deterministic and finishable.
     private const float Gravity = 26f;
     private const float TipAcceleration = 16f;    // sliding over the lip, from rest
+    private const float MaxTipSpeed = 6f;
     private const float TipLean = 0.35f;
     private const float UndermineReach = 0.5f;    // a tower wobbles once this much of its base radius is over the lip
     private const float ToppleDelay = 0.06f;
@@ -79,7 +81,6 @@ public sealed class GulpSession
     private const float SlideTime = 0.12f;
     private const float SeparateSpeed = 2.5f;     // sliding apart on the floor
     private const float BrushSpeed = 0.8f;        // glancing off something in midair
-    public const float LooseMargin = 0.3f;      // keeps loose toys out of corners the opening cannot reach
 
     private const float MaxSubstep = 1f / 120f; // fast drags cannot skip over a bead
     private const float MaxFrame = 0.1f;        // a stall or app resume cannot fling the hole
@@ -131,10 +132,13 @@ public sealed class GulpSession
             toy.Progress = 0;
             toy.Elevation = toy.Placement.Elevation;
             toy.Support = null;
-            toy.Loose = toy.InFallingTower = false;
+            toy.Loose = toy.InFallingTower = toy.Resting = false;
             toy.Velocity = toy.LeanDirection = Vector2.Zero;
             toy.Lean = toy.FallSpeed = toy.UnderminedTime = toy.TipSpeed = toy.Spin = 0;
         }
+        foreach (var toy in _toys)
+            if (!toy.IsOnFloor)
+                toy.Support = FindSupport(toy);
     }
 
     /// <summary>Moves the target by a relative ground-plane drag.</summary>
@@ -193,12 +197,15 @@ public sealed class GulpSession
                 _falling.RemoveAt(i);
     }
 
+    // A bigger opening is seen from further away, so it also has to cover more ground.
+    private float SizeScale => MathF.Max(1, Radius / 1.5f);
+
     private void Steer(float dt, Vector2 keys)
     {
         if (keys != Vector2.Zero && !IsCleared)
         {
             Started = _steeringByKeys = true;
-            SetTarget(_target + keys * KeySpeed * dt);
+            SetTarget(_target + keys * KeySpeed * SizeScale * dt);
         }
         else if (_steeringByKeys)
         {
@@ -210,14 +217,14 @@ public sealed class GulpSession
     private void Move(float dt)
     {
         var move = (_target - HolePosition) * Ease(dt, FollowTime);
-        HolePosition += Limit(move, MaxSpeed * dt);
+        HolePosition += Limit(move, MaxSpeed * SizeScale * dt);
     }
 
     private void UpdateToy(ToyModel toy, float dt)
     {
         if (toy.State == ToyState.Consuming)
         {
-            toy.Progress = MathF.Min(1, toy.Progress + dt / SwallowTime);
+            toy.Progress = MathF.Min(1, toy.Progress + dt / (SwallowTime * MathF.Sqrt(MathF.Max(1, toy.Placement.Type.FitRadius / 1.1f))));
             if (toy.Progress >= 1)
                 Award(toy);
             return;
@@ -225,12 +232,18 @@ public sealed class GulpSession
 
         if (toy.State != ToyState.Idle || toy.InFallingTower)
             return;
-        var landing = toy.Loose || !toy.IsOnFloor ? Fall(toy, dt) : 0;
+        // Large boards hold hundreds of toys; only those that can move need more than this.
+        var landing = IsSteady(toy) ? 0 : Fall(toy, dt);
         if (!toy.IsOnFloor || TryReserve(toy))
             return;
 
         var type = toy.Placement.Type;
         var distance = Vector2.Distance(HolePosition, toy.Position);
+        if (landing == 0 && distance > Radius + type.BodyRadius && (toy.Loose || toy.Lean == 0))
+        {
+            toy.UnderminedTime = toy.TipSpeed = 0;
+            return;
+        }
         if (IsLoaded(toy))
         {
             // Undercut at the edge, or a round toy dropped onto solid floor.
@@ -243,14 +256,27 @@ public sealed class GulpSession
         }
     }
 
+    private static bool IsSteady(ToyModel toy)
+    {
+        if (toy.Loose)
+            return toy.Resting;
+        if (toy.IsOnFloor)
+            return true;
+        if (toy.Support is not { State: ToyState.Idle, InFallingTower: false } below || toy.Elevation != below.Top)
+            return false;
+        var reach = below.Placement.Type.BodyRadius * below.Placement.Type.SupportReach;
+        return Vector2.DistanceSquared(below.Position, toy.Position) < reach * reach;
+    }
+
     // Nothing moves until it overbalances; then it slides over the lip, faster and faster.
     private void Tip(ToyModel toy, bool overbalanced, float dt)
     {
         if (overbalanced)
         {
             var toHole = HolePosition - toy.Position;
-            toy.TipSpeed += TipAcceleration * dt;
-            toy.Position += Limit(toHole, toy.TipSpeed * dt);
+            toy.TipSpeed = MathF.Min(MaxTipSpeed, toy.TipSpeed + TipAcceleration * dt);
+            MoveWithinReach(toy, toy.Position + Limit(toHole, toy.TipSpeed * dt));
+            toy.Resting = false;
             if (toy.Lean == 0)
                 toy.LeanDirection = Direction(toHole);
         }
@@ -290,12 +316,20 @@ public sealed class GulpSession
         if (!toy.Loose)
             return landing;
 
-        MoveWithinReach(toy, toy.Position + toy.Velocity * dt + Separation(toy, dt));
+        var push = Separation(toy, dt);
+        MoveWithinReach(toy, toy.Position + toy.Velocity * dt + push);
         if (toy.IsOnFloor)
         {
             // Rock onto the nearest flat face. Every toy looks the same upside down.
             toy.Velocity *= 1 - Ease(dt, SlideTime);
-            toy.Lean += (MathF.Round(toy.Lean / MathF.PI) * MathF.PI - toy.Lean) * Ease(dt, 0.08f);
+            var flat = MathF.Round(toy.Lean / MathF.PI) * MathF.PI;
+            toy.Lean += (flat - toy.Lean) * Ease(dt, 0.08f);
+            if (toy.Velocity.Length() < 0.002f && push.Length() < 1e-5f && MathF.Abs(flat - toy.Lean) < 0.002f)
+            {
+                toy.Velocity = Vector2.Zero;
+                toy.Lean = flat;
+                toy.Resting = true;
+            }
         }
         else if (toy.Support is null || toy.Elevation > rest)
         {
@@ -304,11 +338,10 @@ public sealed class GulpSession
         return landing;
     }
 
-    // Falling and sliding stop short of walls and corners, where the opening could not get under a toy.
-    // A toy the opening has already drawn past that line is never dragged back.
+    // Toys stop short of walls and corners, where the opening could not get under them. Ones placed there may stay.
     private void MoveWithinReach(ToyModel toy, Vector2 position)
     {
-        var margin = toy.Placement.Type.FitRadius + LooseMargin;
+        var margin = Rules.LooseMargin(toy.Placement.Type.FitRadius, _board.MaxRadius);
         var limit = Vector2.Max(Vector2.Abs(toy.Position), new Vector2(_board.Width / 2 - margin, _board.Depth / 2 - margin));
         toy.Position = Vector2.Clamp(position, -limit, limit);
     }
@@ -316,6 +349,7 @@ public sealed class GulpSession
     private static void Release(ToyModel toy, Vector2 direction, float speed, float spin)
     {
         toy.Loose = true;
+        toy.Resting = false;
         toy.Velocity = direction * speed;
         toy.Spin = spin;
         if (toy.Lean == 0)
@@ -348,6 +382,7 @@ public sealed class GulpSession
                 continue;
             if (toy.Velocity.Length() > KnockSpeed)
                 Knock(other, Direction(toy.Velocity));
+            other.Resting = false;
             var away = toy.Position - other.Position;
             var overlap = toy.Placement.Type.BodyRadius + other.Placement.Type.BodyRadius - away.Length();
             push += Direction(away) * MathF.Min(overlap, speed * dt);
@@ -482,7 +517,7 @@ public sealed class GulpSession
     }
 
     private void SetTarget(Vector2 target) =>
-        _target = Clamp(HolePosition + Limit(Clamp(target) - HolePosition, MaxLead));
+        _target = Clamp(HolePosition + Limit(Clamp(target) - HolePosition, MaxLead * SizeScale));
 
     private Vector2 Clamp(Vector2 p) => Rules.ClampToTray(p, Radius, _board.Width, _board.Depth);
 

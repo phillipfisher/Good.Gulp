@@ -1,0 +1,139 @@
+[gd_scene load_steps=16 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.80, 0.78, 0.84, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Roof"]
+albedo_color = Color(0.45, 0.40, 0.70, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Door"]
+albedo_color = Color(0.42, 0.30, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="M0"]
+material = SubResource("Stone")
+size = Vector3(4.4, 2.4, 4.4)
+
+[sub_resource type="BoxMesh" id="M1"]
+material = SubResource("Stone")
+size = Vector3(2.4, 2.8, 2.4)
+
+[sub_resource type="CylinderMesh" id="M2"]
+material = SubResource("Roof")
+top_radius = 0
+bottom_radius = 1.7
+height = 1.8
+radial_segments = 4
+
+[sub_resource type="BoxMesh" id="M3"]
+material = SubResource("Door")
+size = Vector3(1.2, 1.6, 0.1)
+
+[sub_resource type="CylinderMesh" id="M4"]
+material = SubResource("Stone")
+top_radius = 0.8
+bottom_radius = 0.8
+height = 3.4
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="M5"]
+material = SubResource("Roof")
+top_radius = 0
+bottom_radius = 1.0
+height = 1.4
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="M6"]
+material = SubResource("Stone")
+top_radius = 0.8
+bottom_radius = 0.8
+height = 3.4
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="M7"]
+material = SubResource("Roof")
+top_radius = 0
+bottom_radius = 1.0
+height = 1.4
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="M8"]
+material = SubResource("Stone")
+top_radius = 0.8
+bottom_radius = 0.8
+height = 3.4
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="M9"]
+material = SubResource("Roof")
+top_radius = 0
+bottom_radius = 1.0
+height = 1.4
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="M10"]
+material = SubResource("Stone")
+top_radius = 0.8
+bottom_radius = 0.8
+height = 3.4
+radial_segments = 24
+
+[sub_resource type="CylinderMesh" id="M11"]
+material = SubResource("Roof")
+top_radius = 0
+bottom_radius = 1.0
+height = 1.4
+radial_segments = 24
+
+[node name="Castle" type="Node3D"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.2, 0)
+mesh = SubResource("M0")
+
+[node name="Keep" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.6, 0)
+mesh = SubResource("M1")
+
+[node name="KeepRoof" type="MeshInstance3D" parent="."]
+position = Vector3(0, 4.9, 0)
+rotation = Vector3(0, 0.785, 0)
+mesh = SubResource("M2")
+
+[node name="Door" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.8, 2.2)
+mesh = SubResource("M3")
+
+[node name="Tower0" type="MeshInstance3D" parent="."]
+position = Vector3(2.2, 1.7, 2.2)
+mesh = SubResource("M4")
+
+[node name="Cap0" type="MeshInstance3D" parent="."]
+position = Vector3(2.2, 4.1, 2.2)
+mesh = SubResource("M5")
+
+[node name="Tower1" type="MeshInstance3D" parent="."]
+position = Vector3(-2.2, 1.7, 2.2)
+mesh = SubResource("M6")
+
+[node name="Cap1" type="MeshInstance3D" parent="."]
+position = Vector3(-2.2, 4.1, 2.2)
+mesh = SubResource("M7")
+
+[node name="Tower2" type="MeshInstance3D" parent="."]
+position = Vector3(-2.2, 1.7, -2.2)
+mesh = SubResource("M8")
+
+[node name="Cap2" type="MeshInstance3D" parent="."]
+position = Vector3(-2.2, 4.1, -2.2)
+mesh = SubResource("M9")
+
+[node name="Tower3" type="MeshInstance3D" parent="."]
+position = Vector3(2.2, 1.7, -2.2)
+mesh = SubResource("M10")
+
+[node name="Cap3" type="MeshInstance3D" parent="."]
+position = Vector3(2.2, 4.1, -2.2)
+mesh = SubResource("M11")

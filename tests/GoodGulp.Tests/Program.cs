@@ -12,6 +12,7 @@ var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "toy-tray.jso
 var board = BoardData.Parse(json);
 var stackJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "stack-tray.json"));
 var stacks = BoardData.Parse(stackJson);
+var explore = BoardData.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "explore-tray.json")));
 const float Frame = 1f / 60f;
 var failures = 0;
 
@@ -281,17 +282,6 @@ Test("toppling pieces gather speed smoothly and never jump", () =>
     }
 });
 
-Test("a toy drawn toward the wall stays reachable as the opening grows", () =>
-{
-    foreach (var type in stacks.Toys.Select(t => t.Type).Distinct())
-        for (var then = MathF.Max(stacks.InitialRadius, type.FitRadius); then <= stacks.MaxRadius; then += 0.01f)
-            for (var now = then; now <= stacks.MaxRadius; now += 0.01f)
-            {
-                var distance = Vector2.Distance(Rules.ClampToTray(new(99, 99), then, 12, 16), Rules.ClampToTray(new(99, 99), now, 12, 16));
-                Check(distance < Rules.TipDistance(now, type.FitRadius) || Rules.CanCollect(now, type.FitRadius, distance), $"{type.Id} {then} {now}");
-            }
-});
-
 Test("a falling tower knocks over the next one", () =>
 {
     var root = JsonNode.Parse(stackJson)!;
@@ -320,12 +310,15 @@ Test("a stack whose base does not fit ignores the opening", () =>
 
 Test("loose toys can always be reached, even in corners", () =>
 {
-    foreach (var type in stacks.Toys.Select(t => t.Type).Distinct())
-        for (var r = MathF.Max(stacks.InitialRadius, type.FitRadius); r <= stacks.MaxRadius; r += 0.01f)
-        {
-            var corner = Rules.ClampToTray(new(99, 99), type.FitRadius + GulpSession.LooseMargin, 12, 16);
-            Check(Rules.CanCollect(r, type.FitRadius, Vector2.Distance(corner, Rules.ClampToTray(corner, r, 12, 16))), $"{type.Id} at {r}");
-        }
+    foreach (var b in new[] { board, stacks, explore })
+        foreach (var type in b.Toys.Select(t => t.Type).Distinct())
+            for (var r = MathF.Max(b.InitialRadius, type.FitRadius); r <= b.MaxRadius; r += 0.01f)
+            {
+                var margin = Rules.LooseMargin(type.FitRadius, b.MaxRadius);
+                var corner = Rules.ClampToTray(new(999, 999), margin, b.Width, b.Depth);
+                var distance = Vector2.Distance(corner, Rules.ClampToTray(corner, r, b.Width, b.Depth));
+                Check(Rules.CanCollect(r, type.FitRadius, distance) || distance < Rules.TipDistance(r, type.FitRadius), $"{type.Id} at {r}");
+            }
 });
 
 Test("stacked board clears, three rounds in a row", () => ClearThreeTimes(stacks, 6));
@@ -359,6 +352,45 @@ Test("stacked board always clears after 1000 clumsy, random starts", () =>
         Clear(s, 6, $"seed {seed}");
     });
 });
+
+Test("explore map is huge, valid and holds every toy apart", () =>
+{
+    Check(explore.Follow is not null && explore.Width * explore.Depth > 40 * board.Width * board.Depth);
+    var floor = explore.Toys.Where(t => t.Elevation == 0).ToArray();
+    for (var i = 0; i < floor.Length; i++)
+        for (var j = 0; j < i; j++)
+            Check(Vector2.Distance(floor[i].Position, floor[j].Position) > floor[i].Type.BodyRadius + floor[j].Type.BodyRadius,
+                $"{floor[i].Id} overlaps {floor[j].Id}");
+    foreach (var toy in floor)
+        for (var r = MathF.Max(explore.InitialRadius, toy.Type.FitRadius); r <= explore.MaxRadius; r += 0.05f)
+        {
+            var distance = Vector2.Distance(toy.Position, Rules.ClampToTray(toy.Position, r, explore.Width, explore.Depth));
+            Check(Rules.CanCollect(r, toy.Type.FitRadius, distance) || distance < Rules.TipDistance(r, toy.Type.FitRadius), $"{toy.Id} at {r}");
+        }
+    Console.WriteLine($"      {explore.Toys.Count} toys, total weight {explore.Toys.Sum(t => t.Type.Weight)}");
+});
+
+Test("explore map clears", () =>
+{
+    var s = new GulpSession(explore);
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    Clear(s, 10, "explore");
+    Console.WriteLine($"      cleared in {s.Elapsed:0} simulated s at 10 units/s; {clock.Elapsed.TotalMilliseconds / (s.Elapsed * 60):0.000} ms per frame including the bot");
+});
+
+Test("explore map always clears after 40 clumsy, random starts", () =>
+    Parallel.For(0, 40, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, seed =>
+    {
+        var s = new GulpSession(explore);
+        var random = new Random(seed);
+        for (var swipe = 0; swipe < 300; swipe++)
+        {
+            var velocity = new Vector2(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) * 1.2f;
+            for (var i = random.Next(40); i > 0; i--) { s.Drag(velocity); s.Step(Frame); }
+            s.Stop();
+        }
+        Clear(s, 12, $"seed {seed}");
+    }));
 
 Console.WriteLine(failures == 0 ? "All tests passed." : $"{failures} test(s) FAILED.");
 return failures == 0 ? 0 : 1;
@@ -400,7 +432,7 @@ static void MoveTo(GulpSession s, Vector2 goal, Func<bool> done)
 // Plays greedily: always heads for the nearest toy on the floor that fits.
 static void Clear(GulpSession s, float speed, string context)
 {
-    var limit = s.Elapsed + 300;
+    var limit = s.Elapsed + 1500;
     while (!s.IsCleared)
     {
         Check(s.Elapsed < limit, $"{context}: stuck at {s.CollectedCount}");

@@ -9,7 +9,7 @@ namespace GoodGulp;
 
 /// <summary>
 /// In-engine check that plays the real scene with synthetic input events (debug builds only).
-/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play|stack] [--shots=DIR]
+/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play|stack|explore] [--shots=DIR]
 /// The parts are independent, so headless runs of them can go in parallel.
 /// </summary>
 public partial class SelfTest : Node
@@ -39,7 +39,7 @@ public partial class SelfTest : Node
         {
             await Frames(5);
             await Shot("start");
-            if (_part is not ("" or "input" or "layout" or "play" or "stack"))
+            if (_part is not ("" or "input" or "layout" or "play" or "stack" or "explore"))
                 Check(false, $"unknown part '{_part}'");
             if (_part is "" or "input")
                 await PointerChecks();
@@ -49,6 +49,8 @@ public partial class SelfTest : Node
                 await PlayRound(round);
             if (_part is "" or "stack")
                 await StackChecks();
+            if (_part is "" or "explore")
+                await ExploreChecks();
         }
         catch (Exception e)
         {
@@ -265,8 +267,100 @@ public partial class SelfTest : Node
             await Shot($"stack-{size.X}x{size.Y}");
         }
 
-        await Tap(_game.Hud.TrayButton);
+        while (_game.Hud.TrayButton.Text != "Tray 1")
+            await Tap(_game.Hud.TrayButton);
         Check(Session.Toys.Count == 36 && _game.Hud.TrayButton.Text == "Tray 1", "Tray button returns to the first tray");
+    }
+
+    private async Task ExploreChecks()
+    {
+        while (_game.Hud.TrayButton.Text != "Tray 3")
+            await Tap(_game.Hud.TrayButton);
+        await Frames(3);
+        await Shot("explore-start");
+        var start = Session.HolePosition;
+        bool HoleOnScreen() => _game.Hud.PlayArea.HasPoint(_game.Camera.UnprojectPosition(new Vector3(Session.HolePosition.X, 0, Session.HolePosition.Y)));
+
+        // One pull, held, has to carry the hole well beyond the first screen.
+        Mouse(Center, true);
+        var pull = new Vector2(-70, 0);
+        for (var i = 1; i <= 5; i++) { MoveMouse(Center + pull * i / 5, pull / 5); await Frames(1); }
+        var visible = true;
+        for (var i = 0; i < 180; i++) { await Frames(1); visible &= HoleOnScreen(); }
+        await Shot("explore-pull");
+        Check(start.X - Session.HolePosition.X > 20, "holding the stick keeps the hole moving");
+        Check(visible, "camera keeps the hole on screen");
+        for (var i = 1; i <= 10; i++) { MoveMouse(Center + pull * (10 - 2 * i) / 10, -pull / 5); await Frames(1); }
+        var turned = Session.HolePosition.X;
+        await Frames(10);
+        Check(Session.HolePosition.X > turned, "pulling back turns around at once");
+        Mouse(Center, false);
+        await Frames(2);
+        var held = Session.HolePosition;
+        await Frames(20);
+        Check(held == Session.HolePosition, "letting go stops the hole");
+        await Restart();
+        Check(Session.HolePosition == start, "Restart returns to the start of the map");
+
+        // Every edge and corner.
+        foreach (var x in new[] { -99, 99 })
+            foreach (var z in new[] { -99, 99 })
+            {
+                for (var i = 0; i < 400; i++)
+                {
+                    Session.Drag(new Vec2(x, z) - Session.HolePosition);
+                    await Frames(1);
+                }
+                Check(HoleOnScreen(), $"hole visible in corner {Math.Sign(x)},{Math.Sign(z)}");
+                await Shot($"explore-corner{(x < 0 ? "-left" : "-right")}{(z < 0 ? "-far" : "-near")}");
+            }
+        await Restart();
+
+        // Play it through, looking at how the view changes as the hole grows.
+        var shotAt = 0;
+        var arrows = 0;
+        var swallowed = "";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var frames = 0;
+        while (!Session.IsCleared && Session.Elapsed < 600)
+        {
+            var goal = Session.Toys.Where(t => t.State == ToyState.Idle && t.IsOnFloor && Rules.Fits(Session.Radius, t.Placement.Type.FitRadius))
+                .MinBy(t => Vec2.Distance(t.Position, Session.HolePosition));
+            if (goal is not null)
+            {
+                var step = goal.Position - Session.HolePosition;
+                Session.Drag(step.Length() > 0.17f ? Vec2.Normalize(step) * 0.17f : step);
+            }
+            await Frames(1);
+            frames++;
+            arrows += _game.Hud.Guide.IsArrowShown ? 1 : 0;
+            if (Session.CollectedCount >= shotAt)
+            {
+                await Shot($"explore-{shotAt:000}");
+                shotAt += 70;
+            }
+            var big = Session.Toys.FirstOrDefault(t => t.State == ToyState.Consuming && t.Progress > 0.45f && t.Placement.Type.Id is "house" or "ball" or "carousel" or "castle");
+            if (big is not null && !swallowed.Contains(big.Placement.Type.Id))
+            {
+                swallowed += big.Placement.Type.Id;
+                await Shot($"explore-swallow-{big.Placement.Type.Id}");
+            }
+        }
+        GD.Print($"      {clock.Elapsed.TotalMilliseconds / frames:0.00} ms per frame, arrow shown {100 * arrows / frames}% of the time");
+        await Frames(30);
+        Check(Session.IsCleared && _game.Hud.IsClearedShown, $"all {Session.Toys.Count} toys on the map collected in {Session.Elapsed:0} s");
+        Check(arrows > 0, "arrow points the way when nothing on screen fits");
+        await Restart();
+
+        foreach (var size in new Vector2I[] { new(360, 780), new(844, 390) })
+        {
+            GetWindow().Size = size;
+            await Frames(10);
+            Check(HoleOnScreen(), $"hole visible at {size.X}x{size.Y}");
+            await Shot($"explore-{size.X}x{size.Y}");
+        }
+        await Tap(_game.Hud.TrayButton);
+        Check(Session.Toys.Count == 36, $"Tray button returns to the first tray (mouse at {GetViewport().GetMousePosition()}, button {_game.Hud.TrayButton.GetGlobalRect()}, focused {GetWindow().HasFocus()})");
     }
 
     private async Task Steer(Vec2 goal, int frames, string shot, Func<bool>? shootWhen)

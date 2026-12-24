@@ -1,0 +1,39 @@
+[gd_scene load_steps=7 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Wall"]
+albedo_color = Color(0.96, 0.90, 0.78, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Roof"]
+albedo_color = Color(0.36, 0.55, 0.78, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Door"]
+albedo_color = Color(0.55, 0.38, 0.25, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="M0"]
+material = SubResource("Wall")
+size = Vector3(2, 1.2, 1.6)
+
+[sub_resource type="PrismMesh" id="M1"]
+material = SubResource("Roof")
+size = Vector3(2.0, 0.8, 1.6)
+
+[sub_resource type="BoxMesh" id="M2"]
+material = SubResource("Door")
+size = Vector3(0.45, 0.7, 0.06)
+
+[node name="House" type="Node3D"]
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.6, 0)
+mesh = SubResource("M0")
+
+[node name="Roof" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.6, 0)
+mesh = SubResource("M1")
+
+[node name="Door" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.35, 0.8)
+mesh = SubResource("M2")

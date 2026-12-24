@@ -8,6 +8,7 @@ Drag anywhere to move the opening. It swallows toys that fit, grows, and then fi
 
 - **Tray 1** is the original flat board of 36 toys.
 - **Tray 2** has 75 toys in towers up to 4.5 units tall. Go straight under a tower to swallow all of it. Clip or hesitate at its edge and it topples, possibly into the next one. Leave halfway through and the rest drops to the floor; beads then topple, while blocks may stay standing. Towers whose bottom toy is still too big stay standing.
+- **Tray 3** is a map to explore: 80 x 104 units, 43 times the area of the other trays, with 620 toys in nine places from the Bead Garden to the Castle. The camera follows the opening and moves back as it grows, up to swallowing houses, carousels and the castle itself. Trails of beads lead between places, and an arrow points to the nearest toy that fits when none is on screen.
 
 - [Specification and acceptance criteria](docs/POC.md)
 - [Asset notes](assets/poc/README.md)
@@ -18,9 +19,10 @@ Drag anywhere to move the opening. It swallows toys that fit, grows, and then fi
 | Input | Action |
 | --- | --- |
 | Drag with one finger, or hold the left mouse button | Move the opening by the same relative distance |
+| Tray 3: hold and pull | Keep moving that way, faster the further you pull; let go to stop |
 | WASD or arrow keys | Move the opening (desktop) |
 | Restart / Play again | New round |
-| Tray 1 / Tray 2, or Next tray | Switch trays (starts a new round) |
+| Tray 1 / 2 / 3, or Next tray | Switch trays (starts a new round) |
 | Sound / Muted | Toggle the plops |
 
 ## Setup
@@ -69,7 +71,7 @@ In-engine self-test, which plays the real scene with synthetic mouse, touch and 
 & $godot --headless --fixed-fps 60 --path . -- --self-test
 ```
 
-Use `--self-test=input`, `=layout`, `=play` or `=stack` for one part. Without `--headless`, `--shots=DIR` saves screenshots. The self-test works in debug builds only, exported ones included. It may print an "ObjectDB instances were leaked" warning because it quits mid-task; normal runs do not.
+Use `--self-test=input`, `=layout`, `=play`, `=stack` or `=explore` for one part. Without `--headless`, `--shots=DIR` saves screenshots. The self-test works in debug builds only, exported ones included. It may print an "ObjectDB instances were leaked" warning because it quits mid-task; normal runs do not.
 
 ## Export
 
@@ -108,7 +110,7 @@ Measured on 2026-12-23, on Windows 11 with an RTX 3060 Laptop GPU.
 | Windows x64 | Pass | Self-test passes headless on the export, and in a real window from the project. 60 fps with vsync, over 1,300 fps without, on the idle opening board. |
 | Linux x64 | Pass | Self-test passes headless in WSL 2 Ubuntu. Input and play parts also pass in a window with software rendering. Not run on a native Linux desktop. |
 | macOS universal | Pass (ad-hoc signed) | **Not run.** No Mac available. |
-| Android arm64 + x86_64 | Pass (debug APK, 87 MB) | Runs on an x86_64 **emulator** (Android 37.2 image). Injected touch swipes cleared all of tray 1 (before the no-suction rules); Play again, background/resume and landscape worked. On tray 2, one short sweep swallowed and toppled towers; a full clear by touch was not tried there. The debug build takes about 6-7 s to start on the emulator, showing a blank background. **Not run on a phone**, so the arm64 code and frame rate are untested. |
+| Android arm64 + x86_64 | Pass (debug APK, 87 MB) | Runs on an x86_64 **emulator** (Android 37.2 image). Injected touch swipes cleared all of tray 1 (before the no-suction rules); Play again, background/resume and landscape worked. On tray 2, one short sweep swallowed and toppled towers; a full clear by touch was not tried there. On tray 3, a held touch steered across three places; nothing more was tried there. The debug build takes about 6-7 s to start on the emulator, showing a blank background. **Not run on a phone**, so the arm64 code and frame rate are untested. |
 | iOS | **Blocked** | Godot reports: "Exporting to an Apple Embedded platform when using C#/.NET is experimental and requires macOS." Needs a Mac, Xcode and a signing team. |
 
 Godot labels C# export to Android and iOS experimental. The APK requests no Android permissions, including internet.
@@ -138,7 +140,18 @@ Godot labels C# export to Android and iOS experimental. The APK requests no Andr
 
 A board entry with a `stack` list builds a tower from the floor up (see `assets/poc/stack-tray.json`). Stacks follow simple deterministic rules in `scripts/Core/GulpSession.cs`, not a physics engine: only toys on the floor can be swallowed, unsupported toys fall, and toppled toys tumble, slide clear of each other and stay out of unreachable corners. A test plays 1,000 random, clumsy games and checks that every one can still be cleared. On this tray the camera tilts to 50 degrees, alternate layers are paler, and the rim shows faintly through towers in front of it.
 
+## How the explore map works
+
+`assets/poc/explore-tray.json` adds three things to the board format. `ring`, `grid` and `line` place many copies of a toy or stack from one entry; `mats` are the named colored places; and `board.follow` turns on the following camera (`view` is the width shown at the start, `viewPerRadius` how much it widens as the opening grows). Dragging one-to-one would mean endless swiping on a map this size, so such boards use hold-and-pull steering instead.
+
+Toys at rest are skipped until something disturbs them, so all 620 cost about 0.01 ms of rules time per frame on this PC. Tests check that no toys overlap at the start, that every toy can be reached at every size, and that 40 random, clumsy games can all be cleared.
+
+This map goes beyond the single small tray in the spec, at the owner's request.
+
 ## Known limitations
+
+- Progress on tray 3 is not saved; leaving or restarting starts it over. A bot moving at about 10 units/s clears it in 156 s, so expect a person to need several minutes at least.
+- Once, on Windows, the last step of the tray 3 self-test missed a button press. It did not happen again in 120 repeats of that step or in two more full runs. Real mouse movement over the test window is the likely cause, but that is not proven.
 
 - **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 10.8 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. (That swipe time predates the no-suction rules.) The bot takes 24.8 s on tray 2. A person's first round will be slower, but this needs a playtest.
 - Towers whose bottom toy is still too big do not react to the opening at all. Tumbling is approximate, so falling toys can briefly overlap.
