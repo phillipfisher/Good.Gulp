@@ -142,7 +142,7 @@ A board entry with a `stack` list builds a tower from the floor up (see `assets/
 
 ## How the explore map works
 
-`assets/poc/explore-tray.json` adds three things to the board format. `ring`, `grid` and `line` place many copies of a toy or stack from one entry; `mats` are the named colored places; and `board.follow` turns on the following camera (`view` is the width shown at the start, `viewPerRadius` how much it widens as the opening grows). Dragging one-to-one would mean endless swiping on a map this size, so such boards use hold-and-pull steering instead.
+`assets/poc/explore-tray.json` adds three things to the board format. `ring`, `grid` and `line` place many copies of a toy or stack from one entry; `mats` are the named colored places; and `board.follow` turns on the following camera (`view` is the width shown at the start, `viewPerRadius` how much it widens as the opening grows). Dragging one-to-one would mean endless swiping on a map this size, so such boards use hold-and-pull steering instead. Full speed is 150 units from the press on a 540-unit-wide screen, and half a pull gives about 30% of it. The first version reached full speed at 70, which the owner found too abrupt with a mouse.
 
 Toys at rest are skipped until something disturbs them, so all 620 cost about 0.01 ms of rules time per frame on this PC. Tests check that no toys overlap at the start, that every toy can be reached at every size, and that 40 random, clumsy games can all be cleared.
 
@@ -151,8 +151,6 @@ This map goes beyond the single small tray in the spec, at the owner's request.
 ## Known limitations
 
 - Progress on tray 3 is not saved; leaving or restarting starts it over. A bot moving at about 10 units/s clears it in 156 s, so expect a person to need several minutes at least.
-- Once, on Windows, the last step of the tray 3 self-test missed a button press. It did not happen again in 120 repeats of that step or in two more full runs. Real mouse movement over the test window is the likely cause, but that is not proven.
-
 - **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 10.8 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. (That swipe time predates the no-suction rules.) The bot takes 24.8 s on tray 2. A person's first round will be slower, but this needs a playtest.
 - Towers whose bottom toy is still too big do not react to the opening at all. Tumbling is approximate, so falling toys can briefly overlap.
 - Sound was confirmed working by the owner; it has not been checked on a phone.

@@ -6,7 +6,7 @@ namespace GoodGulp;
 /// <summary>Aids for boards larger than the screen: a hold-and-pull stick, an arrow to the next toy, and short messages.</summary>
 public partial class Guide : Control
 {
-    public const float StickLength = 70;
+    public const float StickLength = 150;
     private const float MessageTime = 2.2f;
     private const float FadeTime = 0.3f;
 

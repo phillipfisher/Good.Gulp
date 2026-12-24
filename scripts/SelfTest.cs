@@ -35,6 +35,9 @@ public partial class SelfTest : Node
 
     public override async void _Ready()
     {
+        // Real mouse movement or a window opening elsewhere must not interrupt the synthetic input.
+        GetWindow().MousePassthrough = true;
+        _game.Pointer.IgnoresFocus = true;
         try
         {
             await Frames(5);
@@ -96,7 +99,9 @@ public partial class SelfTest : Node
 
         await Restart();
         Touch(0, Center, true);
+        _game.Pointer.IgnoresFocus = false;
         _game.Pointer.Notification((int)NotificationApplicationFocusOut);
+        _game.Pointer.IgnoresFocus = true;
         DragTouch(0, Center + swipe, swipe);
         await Frames(10);
         Check(!_game.Pointer.IsActive && Session.HolePosition == Start, "focus loss cancels the drag");
@@ -283,7 +288,14 @@ public partial class SelfTest : Node
 
         // One pull, held, has to carry the hole well beyond the first screen.
         Mouse(Center, true);
-        var pull = new Vector2(-70, 0);
+        var pull = new Vector2(-Guide.StickLength, 0);
+        MoveMouse(Center + pull / 2, pull / 2);
+        await Frames(60);
+        var gentle = start.X - Session.HolePosition.X;
+        Check(gentle is > 1.5f and < 4, $"half a pull moves gently ({gentle:0.0} units in a second)");
+        await Restart();
+        Mouse(Center, false);
+        Mouse(Center, true);
         for (var i = 1; i <= 5; i++) { MoveMouse(Center + pull * i / 5, pull / 5); await Frames(1); }
         var visible = true;
         for (var i = 0; i < 180; i++) { await Frames(1); visible &= HoleOnScreen(); }

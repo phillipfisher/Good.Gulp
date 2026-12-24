@@ -18,6 +18,9 @@ public partial class PointerInput : Node
     /// <summary>True for positions where a press belongs to the HUD.</summary>
     public Func<Vector2, bool> IsBlocked { get; set; } = _ => false;
 
+    /// <summary>For the self-test, whose window may lose focus to anything else on the desktop.</summary>
+    public bool IgnoresFocus { get; set; }
+
     public bool IsActive => _active != None;
 
     public override void _Input(InputEvent e)
@@ -46,6 +49,8 @@ public partial class PointerInput : Node
 
     public override void _Notification(int what)
     {
+        if (IgnoresFocus)
+            return;
         if (what == NotificationApplicationFocusOut || what == NotificationWMWindowFocusOut ||
             what == NotificationApplicationPaused)
             Cancel();

@@ -66,10 +66,7 @@ public partial class Game : Node3D
 
     public override void _Process(double delta)
     {
-        var steer = KeyDirection();
-        if (_pull.Length() > PullDeadZone)
-            steer = new Vec2(_pull.X, _pull.Y) / Guide.StickLength;
-        Session.Step((float)delta, steer);
+        Session.Step((float)delta, _pull == Vector2.Zero ? KeyDirection() : PullDirection());
         _tray.ShowHole(Session.HolePosition, Session.Radius);
         foreach (var toy in _toys)
             toy.Refresh(Session.HolePosition, Session.Radius);
@@ -194,6 +191,14 @@ public partial class Game : Node3D
             Camera.Fit(Hud.PlayArea, _board.CameraTilt, _board.Toys);
         else
             Camera.Follow(Hud.PlayArea, _board, Session.HolePosition, Session.Radius, 0);
+    }
+
+    // Speed builds gently near the middle, for fine steering, and reaches the maximum at the edge of the circle.
+    private Vec2 PullDirection()
+    {
+        var strength = Mathf.Max(0, _pull.Length() - PullDeadZone) / (Guide.StickLength - PullDeadZone);
+        var steer = _pull.Normalized() * Mathf.Pow(strength, 1.6f);
+        return new Vec2(steer.X, steer.Y);
     }
 
     private static Vec2 KeyDirection()
