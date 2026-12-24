@@ -183,7 +183,11 @@ public partial class SelfTest : Node
         Check(_game.Hud.IsClearedShown, $"round {round}: completion panel shown");
         Check(_game.GetNode("Toys").GetChildren().Cast<Node3D>().All(n => !n.Visible), $"round {round}: no toys left visible");
         if (round == 1)
+        {
             await Shot("cleared");
+            if (_shots is not null)
+                await CornerShots();
+        }
 
         var again = _game.Hud.PlayAgainButton.GetGlobalRect().GetCenter();
         Mouse(again, true);
@@ -192,6 +196,20 @@ public partial class SelfTest : Node
         await Frames(3);
         Check(!_game.Hud.IsClearedShown && Session.CollectedCount == 0 && Session.HolePosition == Start, $"round {round}: Play again resets");
         Check(_game.GetNode("Toys").GetChildren().Cast<Node3D>().All(n => n.Visible && n.Scale.IsEqualApprox(Vector3.One)), $"round {round}: toys are back");
+    }
+
+    // The full-size opening pressed into each corner, where frame and well could overlap.
+    private async Task CornerShots()
+    {
+        foreach (var x in new[] { -4.5f, 4.5f })
+            foreach (var z in new[] { -6.5f, 6.5f })
+            {
+                _game.SetProcess(false);
+                _game.GetNode<TrayView>("Tray").ShowHole(new Vec2(x, z), 1.5f);
+                await Frames(2);
+                await Shot($"corner{(x < 0 ? "-left" : "-right")}{(z < 0 ? "-far" : "-near")}");
+                _game.SetProcess(true);
+            }
     }
 
     private static Vec2 Start => new(0, 7);

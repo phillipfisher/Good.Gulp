@@ -32,7 +32,7 @@ public sealed class GulpSession
 
     private const float RadiusEaseTime = 0.05f; // ~95% of the way in 0.15 s
     public const float SwallowTime = 0.28f;
-    private const float PullSpeed = 3f;
+    private const float PullSpeed = 5f;
     private const float PullReach = 0.5f;       // fraction of a toy's fit radius beyond the lip
 
     private const float MaxSubstep = 1f / 120f; // fast drags cannot skip over a bead

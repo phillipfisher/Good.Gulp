@@ -58,10 +58,15 @@ public partial class TrayView : Node3D
         const float radius = FrameWidth / 2;
         const float wall = FrameHeight + WellDepth;
         const float middle = FrameHeight - wall / 2;
+        // Below the floor only the outer half exists, so the frame never shows inside the well at the tray's edge.
+        const float skirt = FrameWidth / 2;
+        const float outward = FrameWidth / 4;
         foreach (var side in new[] { -1, 1 })
         {
-            AddMesh(this, new BoxMesh { Size = new Vector3(2 * x, wall, FrameWidth) }, material, new Vector3(0, middle, side * z));
-            AddMesh(this, new BoxMesh { Size = new Vector3(FrameWidth, wall, 2 * z) }, material, new Vector3(side * x, middle, 0));
+            AddMesh(this, new BoxMesh { Size = new Vector3(2 * x, FrameHeight, FrameWidth) }, material, new Vector3(0, FrameHeight / 2, side * z));
+            AddMesh(this, new BoxMesh { Size = new Vector3(FrameWidth, FrameHeight, 2 * z) }, material, new Vector3(side * x, FrameHeight / 2, 0));
+            AddMesh(this, new BoxMesh { Size = new Vector3(2 * x, wall, skirt) }, material, new Vector3(0, middle, side * (z + outward)));
+            AddMesh(this, new BoxMesh { Size = new Vector3(skirt, wall, 2 * z) }, material, new Vector3(side * (x + outward), middle, 0));
 
             AddMesh(this, Cylinder(radius, 2 * x, false), material, new Vector3(0, FrameHeight, side * z))
                 .RotationDegrees = new Vector3(0, 0, 90);
