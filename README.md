@@ -4,7 +4,10 @@ An original, offline, family-friendly 3D collection game experiment from Good Ga
 
 **Status (2026-12-23):** playable proof of concept. It runs on Windows, Linux and an Android emulator. macOS is exported but has never been run, iOS is not built, and no person or physical phone has tested it yet.
 
-Drag anywhere to move the opening. It swallows toys that fit, grows, and then fits bigger ones. Clear all 36.
+Drag anywhere to move the opening. It swallows toys that fit, grows, and then fits bigger ones.
+
+- **Tray 1** is the original flat board of 36 toys.
+- **Tray 2** has 75 toys in towers up to 4.5 units tall. Go straight under a tower to swallow all of it. Clip its edge and stop or brush past, and it topples. Leave halfway through and the rest drops to the floor. Towers whose bottom toy is still too big stay standing.
 
 - [Specification and acceptance criteria](docs/POC.md)
 - [Asset notes](assets/poc/README.md)
@@ -17,7 +20,8 @@ Drag anywhere to move the opening. It swallows toys that fit, grows, and then fi
 | Drag with one finger, or hold the left mouse button | Move the opening by the same relative distance |
 | WASD or arrow keys | Move the opening (desktop) |
 | Restart / Play again | New round |
-| Sound on / off | Toggle the plops |
+| Tray 1 / Tray 2, or Next tray | Switch trays (starts a new round) |
+| Sound / Muted | Toggle the plops |
 
 ## Setup
 
@@ -65,7 +69,7 @@ In-engine self-test, which plays the real scene with synthetic mouse, touch and 
 & $godot --headless --fixed-fps 60 --path . -- --self-test
 ```
 
-Use `--self-test=input`, `=layout` or `=play` for one part. Without `--headless`, `--shots=DIR` saves screenshots. The self-test works in debug builds only, exported ones included. It may print an "ObjectDB instances were leaked" warning because it quits mid-task; normal runs do not.
+Use `--self-test=input`, `=layout`, `=play` or `=stack` for one part. Without `--headless`, `--shots=DIR` saves screenshots. The self-test works in debug builds only, exported ones included. It may print an "ObjectDB instances were leaked" warning because it quits mid-task; normal runs do not.
 
 ## Export
 
@@ -104,7 +108,7 @@ Measured on 2026-12-23, on Windows 11 with an RTX 3060 Laptop GPU.
 | Windows x64 | Pass | Self-test passes headless on the export, and in a real window from the project. 60 fps with vsync, over 1,300 fps without, on the idle opening board. |
 | Linux x64 | Pass | Self-test passes headless in WSL 2 Ubuntu. Input and play parts also pass in a window with software rendering. Not run on a native Linux desktop. |
 | macOS universal | Pass (ad-hoc signed) | **Not run.** No Mac available. |
-| Android arm64 + x86_64 | Pass (debug APK, 87 MB) | Runs on an x86_64 **emulator** (Android 37.2 image). Injected touch swipes cleared all 36 toys; Play again, background/resume and landscape worked. **Not run on a phone**, so the arm64 code and frame rate are untested. |
+| Android arm64 + x86_64 | Pass (debug APK, 87 MB) | Runs on an x86_64 **emulator** (Android 37.2 image). Injected touch swipes cleared all of tray 1; Play again, background/resume and landscape worked. On tray 2, one short sweep swallowed and toppled towers; a full clear by touch was not tried there. The debug build takes about 6-7 s to start on the emulator, showing a blank background. **Not run on a phone**, so the arm64 code and frame rate are untested. |
 | iOS | **Blocked** | Godot reports: "Exporting to an Apple Embedded platform when using C#/.NET is experimental and requires macOS." Needs a Mac, Xcode and a signing team. |
 
 Godot labels C# export to Android and iOS experimental. The APK requests no Android permissions, including internet.
@@ -129,9 +133,14 @@ Godot labels C# export to Android and iOS experimental. The APK requests no Andr
 - No haptics. Toys that do not fit are not nudged.
 - Board positions, sizes, weights and growth are unchanged from the supplied data.
 
+## How stacks work
+
+A board entry with a `stack` list builds a tower from the floor up (see `assets/poc/stack-tray.json`). Stacks follow simple deterministic rules in `scripts/Core/GulpSession.cs`, not a physics engine: only toys on the floor can be swallowed, unsupported toys fall, and toppled toys slide clear of each other and stay out of unreachable corners. A test plays 200 random, clumsy games and checks that every one can still be cleared. On this tray the camera tilts to 50 degrees, alternate layers are paler, and the rim shows faintly through towers in front of it.
+
 ## Known limitations
 
-- **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 9.6 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. A person's first round will be slower, but this needs a playtest.
+- **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 9.6 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. The bot takes 13.4 s on tray 2. A person's first round will be slower, but this needs a playtest.
+- Toppled toys slide and lean, but do not tumble end over end or roll.
 - Nobody has listened to the plops yet; only the code path has run.
 - In portrait on tall phones the tray fills the width, leaving empty space above and below.
 
@@ -143,5 +152,5 @@ Next steps, in order:
 
 1. Install the APK on a real arm64 phone; check feel, sound and frame rate.
 2. Run the family playtest in [docs/POC.md](docs/POC.md).
-3. If rounds feel short, adjust growth, board size or toy count in `assets/poc/toy-tray.json`.
+3. If rounds feel short, adjust growth, board size or toy count in the board files under `assets/poc/`.
 4. Export and run on iOS from a Mac before committing to this engine.

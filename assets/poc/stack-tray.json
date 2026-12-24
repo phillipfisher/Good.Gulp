@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 1,
+  "board": {
+    "width": 12,
+    "depth": 16,
+    "start": {
+      "x": 0,
+      "z": 7
+    },
+    "initialRadius": 0.65,
+    "maxRadius": 1.5,
+    "growthPerWeight": 0.016,
+    "cameraTilt": 50
+  },
+  "palette": {
+    "background": "#C5DFD7",
+    "tray": "#F5E9D5",
+    "frame": "#B58F67",
+    "hole": "#24314D",
+    "rim": "#81D9BC",
+    "text": "#24314D"
+  },
+  "catalog": [
+    {
+      "id": "bead",
+      "scene": "res://assets/poc/bead.tscn",
+      "fitRadius": 0.25,
+      "weight": 1,
+      "dimensions": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "block",
+      "scene": "res://assets/poc/block.tscn",
+      "fitRadius": 0.86,
+      "weight": 2,
+      "dimensions": [
+        1.2,
+        0.8,
+        1.2
+      ]
+    },
+    {
+      "id": "spool",
+      "scene": "res://assets/poc/spool.tscn",
+      "fitRadius": 1.08,
+      "weight": 4,
+      "dimensions": [
+        2.16,
+        0.85,
+        2.16
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "id": "beads-1",
+      "x": -4.5,
+      "z": 5.2,
+      "stack": [
+        "bead",
+        "bead",
+        "bead",
+        "bead",
+        "bead"
+      ]
+    },
+    {
+      "id": "beads-2",
+      "x": -2.7,
+      "z": 4.4,
+      "stack": [
+        "bead",
+        "bead",
+        "bead",
+        "bead",
+        "bead"
+      ]
+    },
+    {
+      "id": "beads-3",
+      "x": -0.9,
+      "z": 5.2,
+      "stack": [
+        "bead",
+        "bead",
+        "bead",
+        "bead",
+        "bead"
+      ]
+    },
+    {
+      "id": "beads-4",
+      "x": 0.9,
+      "z": 4.4,
+      "stack": [
+        "bead",
+        "bead",
+        "bead",
+        "bead",
+        "bead"
+      ]
+    },
+    {
+      "id": "beads-5",
+      "x": 2.7,
+      "z": 5.2,
+      "stack": [
+        "bead",
+        "bead",
+        "bead",
+        "bead",
+        "bead"
+      ]
+    },
+    {
+      "id": "beads-6",
+      "x": 4.5,
+      "z": 4.4,
+      "stack": [
+        "bead",
+        "bead",
+        "bead",
+        "bead",
+        "bead"
+      ]
+    },
+    {
+      "id": "blocks-1",
+      "x": -4.4,
+      "z": 1.2,
+      "stack": [
+        "block",
+        "block",
+        "block",
+        "block",
+        "block",
+        "bead"
+      ]
+    },
+    {
+      "id": "blocks-2",
+      "x": -2.2,
+      "z": -0.4,
+      "stack": [
+        "block",
+        "block",
+        "block",
+        "block",
+        "block",
+        "bead"
+      ]
+    },
+    {
+      "id": "blocks-3",
+      "x": 0,
+      "z": 1.2,
+      "stack": [
+        "block",
+        "block",
+        "block",
+        "block",
+        "block",
+        "bead"
+      ]
+    },
+    {
+      "id": "blocks-4",
+      "x": 2.2,
+      "z": -0.4,
+      "stack": [
+        "block",
+        "block",
+        "block",
+        "block",
+        "block",
+        "bead"
+      ]
+    },
+    {
+      "id": "blocks-5",
+      "x": 4.4,
+      "z": 1.2,
+      "stack": [
+        "block",
+        "block",
+        "block",
+        "block",
+        "block",
+        "bead"
+      ]
+    },
+    {
+      "id": "spools-1",
+      "x": -4,
+      "z": -4.6,
+      "stack": [
+        "spool",
+        "spool",
+        "spool",
+        "block",
+        "bead"
+      ]
+    },
+    {
+      "id": "spools-2",
+      "x": 0,
+      "z": -4.6,
+      "stack": [
+        "spool",
+        "spool",
+        "spool",
+        "block",
+        "bead"
+      ]
+    },
+    {
+      "id": "spools-3",
+      "x": 4,
+      "z": -4.6,
+      "stack": [
+        "spool",
+        "spool",
+        "spool",
+        "block",
+        "bead"
+      ]
+    }
+  ]
+}

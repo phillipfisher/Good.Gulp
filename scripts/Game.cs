@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using GoodGulp.Core;
 using Vec2 = System.Numerics.Vector2;
@@ -8,10 +9,18 @@ namespace GoodGulp;
 /// <summary>Wires input into the session and draws the session's state each frame.</summary>
 public partial class Game : Node3D
 {
-    private const string BoardPath = "res://assets/poc/toy-tray.json";
+    private static readonly string[] BoardPaths =
+    {
+        "res://assets/poc/toy-tray.json",
+        "res://assets/poc/stack-tray.json",
+    };
 
     private readonly List<ToyView> _toys = new();
+    private readonly Dictionary<string, StandardMaterial3D> _paleMaterials = new();
     private TrayView _tray = null!;
+    private PlopPlayer _plops = null!;
+    private BoardData _board = null!;
+    private int _boardIndex;
 
     public GulpSession Session { get; private set; } = null!;
     public TrayCamera Camera { get; private set; } = null!;
@@ -20,41 +29,28 @@ public partial class Game : Node3D
 
     public override void _Ready()
     {
-        var board = BoardData.Parse(FileAccess.GetFileAsString(BoardPath));
-        Color Palette(string name) => Color.FromHtml(board.Palette[name]);
+        _board = BoardData.Parse(FileAccess.GetFileAsString(BoardPaths[0]));
+        Color Palette(string name) => Color.FromHtml(_board.Palette[name]);
 
-        Session = new GulpSession(board);
         Camera = GetNode<TrayCamera>("Camera");
         Pointer = GetNode<PointerInput>("PointerInput");
         Hud = GetNode<Hud>("Hud");
         _tray = GetNode<TrayView>("Tray");
-        var plops = GetNode<PlopPlayer>("Plops");
+        _plops = GetNode<PlopPlayer>("Plops");
 
         GetNode<WorldEnvironment>("Environment").Environment.BackgroundColor = Palette("background");
-        _tray.Build(board.Width, board.Depth, Palette("tray"), Palette("frame"), Palette("hole"), Palette("rim"));
+        _tray.Build(_board.Width, _board.Depth, Palette("tray"), Palette("frame"), Palette("hole"), Palette("rim"));
         Hud.Build(Palette("text"), Palette("tray"), Palette("rim"));
-
-        var container = GetNode<Node3D>("Toys");
-        foreach (var toy in Session.Toys)
-        {
-            var node = GD.Load<PackedScene>(toy.Placement.Type.Scene).Instantiate<Node3D>();
-            node.Name = toy.Placement.Id;
-            container.AddChild(node);
-            _toys.Add(new ToyView(toy, node));
-        }
 
         Pointer.Dragged += OnDragged;
         Pointer.Released += () => Session.Stop();
         Pointer.IsBlocked = Hud.IsOverControl;
         Hud.RestartPressed += Restart;
-        Hud.SoundToggled += on => plops.Enabled = on;
-        Session.ToySwallowed += toy => plops.Play(toy.Placement.Type.Weight);
-        Session.ToyCollected += _ => ShowCount();
-        Session.Cleared += () => Hud.ShowCleared(Session.Elapsed);
+        Hud.SoundToggled += on => _plops.Enabled = on;
+        Hud.NextTrayPressed += () => LoadBoard((_boardIndex + 1) % BoardPaths.Length);
 
+        LoadBoard(0);
         GetViewport().SizeChanged += FitView;
-        FitView();
-        Restart();
 
         if (OS.IsDebugBuild())
             SelfTest.StartIfRequested(this);
@@ -66,6 +62,50 @@ public partial class Game : Node3D
         _tray.ShowHole(Session.HolePosition, Session.Radius);
         foreach (var toy in _toys)
             toy.Refresh(Session.HolePosition);
+    }
+
+    // Every board shares the first one's size and palette; only toys, growth and camera tilt differ.
+    private void LoadBoard(int index)
+    {
+        _boardIndex = index;
+        _board = BoardData.Parse(FileAccess.GetFileAsString(BoardPaths[index]));
+        Session = new GulpSession(_board);
+        Session.ToySwallowed += toy => _plops.Play(toy.Placement.Type.Weight);
+        Session.ToyCollected += _ => ShowCount();
+        Session.Cleared += () => Hud.ShowCleared(Session.Elapsed);
+
+        var container = GetNode<Node3D>("Toys");
+        _toys.Clear();
+        foreach (var old in container.GetChildren())
+        {
+            container.RemoveChild(old);
+            old.QueueFree();
+        }
+        foreach (var toy in Session.Toys)
+        {
+            var node = GD.Load<PackedScene>(toy.Placement.Type.Scene).Instantiate<Node3D>();
+            if (toy.Placement.Layer % 2 == 1)
+                node.GetNode<MeshInstance3D>("Mesh").MaterialOverride = PaleMaterial(toy.Placement.Type, node);
+            container.AddChild(node);
+            _toys.Add(new ToyView(toy, node));
+        }
+
+        _tray.ShowRimThroughToys = _board.Toys.Any(toy => toy.Elevation > 0);
+        Hud.ShowTray(index + 1);
+        FitView();
+        Restart();
+    }
+
+    // Alternate layers are paler, so a stack reads as separate toys. One shared material per type.
+    private Material PaleMaterial(ToyType type, Node3D node)
+    {
+        if (!_paleMaterials.TryGetValue(type.Id, out var pale))
+        {
+            pale = (StandardMaterial3D)node.GetNode<MeshInstance3D>("Mesh").Mesh.SurfaceGetMaterial(0).Duplicate();
+            pale.AlbedoColor = pale.AlbedoColor.Lerp(Colors.White, 0.38f);
+            _paleMaterials[type.Id] = pale;
+        }
+        return pale;
     }
 
     private void Restart()
@@ -87,7 +127,7 @@ public partial class Game : Node3D
     private void FitView()
     {
         Hud.Fit();
-        Camera.Fit(Hud.PlayArea);
+        Camera.Fit(Hud.PlayArea, _board.CameraTilt, _board.Toys);
     }
 
     private static Vec2 KeyDirection()

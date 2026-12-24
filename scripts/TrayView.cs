@@ -15,6 +15,10 @@ public partial class TrayView : Node3D
 
     private readonly Node3D _hole = new() { Name = "Hole" };
     private ShaderMaterial _floor = null!;
+    private MeshInstance3D _ghostRim = null!;
+
+    /// <summary>Whether the rim shows faintly through toys standing in front of it.</summary>
+    public bool ShowRimThroughToys { set => _ghostRim.Visible = value; }
 
     public void Build(float width, float depth, Color tray, Color frame, Color hole, Color rim)
     {
@@ -51,6 +55,18 @@ public partial class TrayView : Node3D
         AddMesh(_hole, Cylinder(1.01f, 0.02f, true), bottom, Vector3.Down * WellDepth);
         AddMesh(_hole, new TorusMesh { InnerRadius = 0.98f, OuterRadius = 1.14f, Rings = 64, RingSegments = 12 },
             Matte(rim), Vector3.Zero).Scale = new Vector3(1, 0.7f, 1);
+
+        // Faint ring drawn through towers, so the opening is never lost behind one.
+        var ghost = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(rim, 0.45f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            NoDepthTest = true,
+        };
+        _ghostRim = AddMesh(_hole, new TorusMesh { InnerRadius = 1.0f, OuterRadius = 1.1f, Rings = 64, RingSegments = 8 },
+            ghost, Vector3.Zero);
+        _ghostRim.Scale = new Vector3(1, 0.1f, 1);
     }
 
     private void BuildFrame(float x, float z, Material material)

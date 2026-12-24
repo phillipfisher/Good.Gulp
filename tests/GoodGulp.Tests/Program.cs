@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using GoodGulp.Core;
 
 // Dependency-free runner: each test throws on failure; exit code 1 if any fail.
 var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "toy-tray.json"));
 var board = BoardData.Parse(json);
+var stacks = BoardData.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "stack-tray.json")));
 const float Frame = 1f / 60f;
 var failures = 0;
 
@@ -162,29 +165,95 @@ Test("restart mid-swallow resets everything", () =>
     CheckFresh(s, board);
 });
 
-Test("whole board clears, three rounds in a row", () =>
+Test("whole board clears, three rounds in a row", () => ClearThreeTimes(board, 6));
+
+Test("stacks stand still until touched", () =>
 {
-    var s = new GulpSession(board);
-    var cleared = 0;
-    s.Cleared += () => cleared++;
-    for (var round = 1; round <= 3; round++)
+    var s = new GulpSession(stacks);
+    Run(s, 3);
+    CheckFresh(s, stacks);
+    Check(s.Toys.Count(t => !t.IsOnFloor) > s.Toys.Count / 2);
+});
+
+Test("an aligned opening swallows a whole stack, bottom first", () =>
+{
+    foreach (var speed in new[] { 1.5f, 6f, 20f })
     {
-        while (!s.IsCleared)
-        {
-            Check(s.Elapsed < 300, "stuck");
-            var next = s.Toys.Where(t => t.State == ToyState.Idle && Rules.Fits(s.Radius, t.Placement.Type.FitRadius))
-                .MinBy(t => Vector2.Distance(t.Position, s.HolePosition));
-            if (next is null) { s.Drag(new Vector2(0.001f, 0)); s.Step(Frame); }
-            else MoveTo(s, next.Position, () => next.State != ToyState.Idle);
-        }
-        Check(cleared == round && s.CollectedCount == 36 && s.TargetRadius == 1.5f);
-        var time = s.Elapsed;
-        Run(s, 1);
-        Check(s.Elapsed == time, "clock runs after clearing");
-        Console.WriteLine($"      round {round}: cleared in {time:0.0} simulated s at 6 units/s");
-        s.Restart();
-        CheckFresh(s, board);
+        var s = new GulpSession(stacks);
+        var tower = Tower(s, "beads-3");
+        var order = new List<ToyModel>();
+        s.ToySwallowed += order.Add;
+        Approach(s, tower[0].Position, speed);
+        Run(s, 2);
+        Check(order.SequenceEqual(tower), $"order at speed {speed}");
+        Check(tower.All(t => t.State == ToyState.Collected));
     }
+});
+
+Test("leaving mid-swallow drops the rest onto the floor", () =>
+{
+    var s = new GulpSession(stacks);
+    var tower = Tower(s, "beads-3");
+    Approach(s, tower[0].Position, 6, () => tower[0].State != ToyState.Idle);
+    for (var i = 0; i < 20; i++) { s.Drag(new Vector2(0, 1.5f)); s.Step(Frame); }
+    Run(s, 2);
+    Check(tower[0].State == ToyState.Collected && tower[^1].State == ToyState.Idle);
+    Check(tower[^1].Elevation < tower[^1].Placement.Elevation, "nothing may hang in the air");
+    foreach (var toy in tower.Where(t => t.State == ToyState.Idle))
+        Check(toy.IsOnFloor || toy.Support is { State: ToyState.Idle } below && toy.Elevation == below.Top, "supported");
+});
+
+Test("clipping a stack's edge topples it", () =>
+{
+    var s = new GulpSession(stacks);
+    var tower = Tower(s, "beads-3");
+    Approach(s, tower[0].Position + new Vector2(0, 0.6f), 4);
+    Run(s, 2);
+    Check(tower.All(t => t.State == ToyState.Collected || t.IsOnFloor), "still standing");
+    Check(tower.Any(t => Vector2.Distance(t.Position, t.Placement.Position) > 0.4f), "pieces scatter");
+});
+
+Test("a stack whose base does not fit ignores the opening", () =>
+{
+    var s = new GulpSession(stacks);
+    var tower = Tower(s, "blocks-3");
+    s.Drag(new Vector2(0, -1));
+    Approach(s, tower[0].Position, 6);
+    Run(s, 1);
+    Check(tower.All(t => t.State == ToyState.Idle && t.Elevation == t.Placement.Elevation && t.Position == t.Placement.Position));
+});
+
+Test("loose toys can always be reached, even in corners", () =>
+{
+    foreach (var type in stacks.Toys.Select(t => t.Type).Distinct())
+        for (var r = MathF.Max(stacks.InitialRadius, type.FitRadius); r <= stacks.MaxRadius; r += 0.01f)
+        {
+            var corner = Rules.ClampToTray(new(99, 99), type.FitRadius + GulpSession.LooseMargin, 12, 16);
+            Check(Rules.CanCollect(r, type.FitRadius, Vector2.Distance(corner, Rules.ClampToTray(corner, r, 12, 16))), $"{type.Id} at {r}");
+        }
+});
+
+Test("stacked board clears, three rounds in a row", () => ClearThreeTimes(stacks, 6));
+
+Test("stacked board always clears after 200 clumsy, random starts", () =>
+{
+    // Seeds are independent; half the cores keeps the machine usable.
+    var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+    Parallel.For(0, 200, options, seed =>
+    {
+        var s = new GulpSession(stacks);
+        var random = new Random(seed);
+        for (var swipe = 0; swipe < 60; swipe++)
+        {
+            var velocity = new Vector2(random.NextSingle() - 0.5f, random.NextSingle() - 0.5f) * 0.8f;
+            for (var i = random.Next(40); i > 0; i--) { s.Drag(velocity); s.Step(Frame); }
+            s.Stop();
+        }
+        Run(s, 2);
+        foreach (var toy in s.Toys.Where(t => t.State == ToyState.Idle && !t.IsOnFloor))
+            Check(toy.Support is { State: ToyState.Idle }, $"seed {seed}: {toy.Placement.Id} hangs in the air");
+        Clear(s, 6, $"seed {seed}");
+    });
 });
 
 Console.WriteLine(failures == 0 ? "All tests passed." : $"{failures} test(s) FAILED.");
@@ -224,9 +293,55 @@ static void MoveTo(GulpSession s, Vector2 goal, Func<bool> done)
     Check(done(), $"never reached {goal}");
 }
 
+// Plays greedily: always heads for the nearest toy on the floor that fits.
+static void Clear(GulpSession s, float speed, string context)
+{
+    var limit = s.Elapsed + 300;
+    while (!s.IsCleared)
+    {
+        Check(s.Elapsed < limit, $"{context}: stuck at {s.CollectedCount}");
+        var next = s.Toys.Where(t => t.State == ToyState.Idle && t.IsOnFloor && Rules.Fits(s.Radius, t.Placement.Type.FitRadius))
+            .MinBy(t => Vector2.Distance(t.Position, s.HolePosition));
+        var d = next is null ? new Vector2(0.001f, 0) : next.Position - s.HolePosition;
+        s.Drag(d.Length() > speed * Frame ? Vector2.Normalize(d) * speed * Frame : d);
+        s.Step(Frame);
+    }
+}
+
+static void ClearThreeTimes(BoardData b, float speed)
+{
+    var s = new GulpSession(b);
+    var cleared = 0;
+    s.Cleared += () => cleared++;
+    for (var round = 1; round <= 3; round++)
+    {
+        Clear(s, speed, $"round {round}");
+        Check(cleared == round && s.CollectedCount == b.Toys.Count);
+        var time = s.Elapsed;
+        Run(s, 1);
+        Check(s.Elapsed == time, "clock runs after clearing");
+        Console.WriteLine($"      round {round}: cleared in {time:0.0} simulated s at {speed} units/s");
+        s.Restart();
+        CheckFresh(s, b);
+    }
+}
+
+static ToyModel[] Tower(GulpSession s, string id) =>
+    s.Toys.Where(t => t.Placement.Id.StartsWith(id + "/")).OrderBy(t => t.Elevation).ToArray();
+
+static void Approach(GulpSession s, Vector2 goal, float speed, Func<bool>? until = null)
+{
+    for (var i = 0; i < 1200 && Vector2.Distance(goal, s.HolePosition) > 0.005f && until?.Invoke() != true; i++)
+    {
+        var d = goal - s.HolePosition;
+        s.Drag(d.Length() > speed * Frame ? Vector2.Normalize(d) * speed * Frame : d);
+        s.Step(Frame);
+    }
+}
+
 static void CheckFresh(GulpSession s, BoardData b)
 {
     Check(s.CollectedCount == 0 && s.Elapsed == 0 && !s.Started && s.Radius == b.InitialRadius, "counters");
     Check(s.HolePosition == b.Start, "position");
-    Check(s.Toys.All(t => t.State == ToyState.Idle && t.Progress == 0 && t.Position == t.Placement.Position), "toys");
+    Check(s.Toys.All(t => t.State == ToyState.Idle && t.Progress == 0 && t.Position == t.Placement.Position && t.Elevation == t.Placement.Elevation), "toys");
 }

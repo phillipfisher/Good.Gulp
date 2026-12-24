@@ -31,7 +31,11 @@ public sealed class ToyView
             ? new Vector3(inward.Y, 0, -inward.X).Normalized()
             : Vector3.Right;
 
-        var basis = new Basis(axis, p * TiltRadians).Scaled(Vector3.One * Mathf.Lerp(1, EndScale, p));
-        _node.Transform = new Transform3D(basis, new Vector3(ground.X, -SinkDepth * p * p, ground.Y));
+        var lean = _toy.LeanDirection;
+        var tumble = _toy.Lean > 0.001f
+            ? new Basis(new Vector3(lean.Y, 0, -lean.X).Normalized(), _toy.Lean)
+            : Basis.Identity;
+        var basis = (new Basis(axis, p * TiltRadians) * tumble).Scaled(Vector3.One * Mathf.Lerp(1, EndScale, p));
+        _node.Transform = new Transform3D(basis, new Vector3(ground.X, _toy.Elevation - SinkDepth * p * p, ground.Y));
     }
 }

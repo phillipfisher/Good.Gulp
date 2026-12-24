@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../scripts/Core/*.cs" LinkBase="Core" />
-    <None Include="../../assets/poc/toy-tray.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../assets/poc/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

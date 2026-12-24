@@ -9,7 +9,7 @@ namespace GoodGulp;
 
 /// <summary>
 /// In-engine check that plays the real scene with synthetic input events (debug builds only).
-/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play] [--shots=DIR]
+/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play|stack] [--shots=DIR]
 /// The parts are independent, so headless runs of them can go in parallel.
 /// </summary>
 public partial class SelfTest : Node
@@ -39,7 +39,7 @@ public partial class SelfTest : Node
         {
             await Frames(5);
             await Shot("start");
-            if (_part is not ("" or "input" or "layout" or "play"))
+            if (_part is not ("" or "input" or "layout" or "play" or "stack"))
                 Check(false, $"unknown part '{_part}'");
             if (_part is "" or "input")
                 await PointerChecks();
@@ -47,6 +47,8 @@ public partial class SelfTest : Node
                 await ResizeChecks();
             for (var round = 1; round <= 3 && (_part is "" or "play"); round++)
                 await PlayRound(round);
+            if (_part is "" or "stack")
+                await StackChecks();
         }
         catch (Exception e)
         {
@@ -155,11 +157,13 @@ public partial class SelfTest : Node
 
     private async Task PlayRound(int round)
     {
+        var total = Session.Toys.Count;
         var finger = Center;
+        var drainShot = false;
         Mouse(finger, true);
         while (!Session.IsCleared && Session.Elapsed < 120)
         {
-            var goal = Session.Toys.Where(t => t.State == ToyState.Idle && Rules.Fits(Session.Radius, t.Placement.Type.FitRadius))
+            var goal = Session.Toys.Where(t => t.State == ToyState.Idle && t.IsOnFloor && Rules.Fits(Session.Radius, t.Placement.Type.FitRadius))
                 .MinBy(t => Vec2.Distance(t.Position, Session.HolePosition));
             if (goal is not null)
             {
@@ -170,19 +174,24 @@ public partial class SelfTest : Node
                 var pixels = _game.Camera.UnprojectPosition(new Vector3(step.X, 0, step.Y)) - from;
                 MoveMouse(finger += pixels, pixels);
             }
+            if (round == 1 && total != 36 && !drainShot && Session.Toys.Any(t => t.State == ToyState.Consuming && t.Placement.Type.Id == "spool"))
+            {
+                drainShot = true;
+                await Shot("stack-spool-drain");
+            }
             var before = Session.CollectedCount;
             await Frames(1);
-            if (round == 1 && before != Session.CollectedCount && Session.CollectedCount is 5 or 20 or 32)
+            if (round == 1 && total == 36 && before != Session.CollectedCount && Session.CollectedCount is 5 or 20 or 32)
                 await Shot($"collected-{Session.CollectedCount}");
-            if (round == 1 && Session.Toys.Any(t => t.State == ToyState.Consuming && t.Progress is > 0.4f and < 0.5f && t.Placement.Id is "bead-4" or "block-3" or "spool-2"))
+            if (round == 1 && total == 36 && Session.Toys.Any(t => t.State == ToyState.Consuming && t.Progress is > 0.4f and < 0.5f && t.Placement.Id is "bead-4" or "block-3" or "spool-2"))
                 await Shot($"swallow-{Session.CollectedCount}");
         }
         Mouse(finger, false);
         await Frames(5);
-        Check(Session.CollectedCount == 36 && _game.Hud.CountText == "Collected 36 / 36", $"round {round}: all 36 collected in {Session.Elapsed:0.0} s");
+        Check(Session.IsCleared && _game.Hud.CountText == $"Collected {total} / {total}", $"round {round}: all {total} collected in {Session.Elapsed:0.0} s");
         Check(_game.Hud.IsClearedShown, $"round {round}: completion panel shown");
         Check(_game.GetNode("Toys").GetChildren().Cast<Node3D>().All(n => !n.Visible), $"round {round}: no toys left visible");
-        if (round == 1)
+        if (round == 1 && total == 36)
         {
             await Shot("cleared");
             if (_shots is not null)
@@ -196,6 +205,89 @@ public partial class SelfTest : Node
         await Frames(3);
         Check(!_game.Hud.IsClearedShown && Session.CollectedCount == 0 && Session.HolePosition == Start, $"round {round}: Play again resets");
         Check(_game.GetNode("Toys").GetChildren().Cast<Node3D>().All(n => n.Visible && n.Scale.IsEqualApprox(Vector3.One)), $"round {round}: toys are back");
+    }
+
+    private async Task StackChecks()
+    {
+        while (_game.Hud.TrayButton.Text != "Tray 2")
+            await Tap(_game.Hud.TrayButton);
+        await Frames(3);
+        Check(Session.Toys.Any(t => t.Elevation > 0), "Tray button opens the stacked tray");
+        await Shot("stack-start");
+
+        // Straight under a bead tower.
+        var tower = Session.Toys.Where(t => t.Placement.Id.StartsWith("beads-4/")).ToArray();
+        await Steer(tower[0].Position, 200, "stack-drain", () => tower.Count(t => t.State != ToyState.Idle) == 2);
+        await Frames(120);
+        Check(tower.All(t => t.State == ToyState.Collected), "going straight under swallows the whole stack");
+
+        // Stop with the opening clipping the edge of the next one.
+        await Restart();
+        tower = Session.Toys.Where(t => t.Placement.Id.StartsWith("beads-3/")).ToArray();
+        await Steer(tower[0].Position + new Vec2(0, 0.6f), 150, "stack-topple", () => tower.Any(t => t.Lean > 0.3f));
+        await Frames(120);
+        Check(tower.All(t => t.State == ToyState.Collected || t.IsOnFloor), "clipping the edge collapses the stack");
+        await Restart();
+
+        for (var round = 1; round <= 3; round++)
+            await PlayRound(round);
+
+        // A big tower, brushed by an opening that has already grown.
+        await MouseSwipe(new Vector2(0, -20));
+        while (Session.Radius < 0.88f && Session.Elapsed < 60)
+        {
+            var bead = Session.Toys.Where(t => t.State == ToyState.Idle && t.IsOnFloor && t.Placement.Type.Id == "bead")
+                .MinBy(t => Vec2.Distance(t.Position, Session.HolePosition));
+            if (bead is not null)
+                Session.Drag((bead.Position - Session.HolePosition) * 0.2f);
+            await Frames(1);
+        }
+        tower = Session.Toys.Where(t => t.Placement.Id.StartsWith("blocks-3/")).ToArray();
+        await Steer(tower[0].Position + new Vec2(0, 2), 120, "", null);
+        await Steer(tower[0].Position + new Vec2(0, 0.6f), 80, "stack-big-topple", () => tower.Count(t => t.Lean > 0.4f) >= 2);
+        await Frames(90);
+        await Shot("stack-toppled");
+        await Restart();
+
+        foreach (var size in new Vector2I[] { new(360, 780), new(844, 390) })
+        {
+            GetWindow().Size = size;
+            await Frames(8);
+            var area = _game.Hud.PlayArea.Grow(0.5f);
+            Check(Session.Toys.All(t => area.HasPoint(_game.Camera.UnprojectPosition(new Vector3(t.Position.X, t.Top, t.Position.Y)))),
+                $"towers fit the play area at {size.X}x{size.Y}");
+            await Shot($"stack-{size.X}x{size.Y}");
+        }
+
+        await Tap(_game.Hud.TrayButton);
+        Check(Session.Toys.Count == 36 && _game.Hud.TrayButton.Text == "Tray 1", "Tray button returns to the first tray");
+    }
+
+    private async Task Steer(Vec2 goal, int frames, string shot, Func<bool>? shootWhen)
+    {
+        var taken = false;
+        for (var i = 0; i < frames; i++)
+        {
+            var step = goal - Session.HolePosition;
+            Session.Drag(step.Length() > 0.06f ? Vec2.Normalize(step) * 0.06f : step);
+            await Frames(1);
+            if (!taken && shootWhen?.Invoke() == true)
+            {
+                taken = true;
+                await Shot(shot);
+            }
+        }
+        if (shootWhen is not null)
+            Check(taken, $"{shot}: seen in motion");
+    }
+
+    private async Task Tap(Button button)
+    {
+        var at = button.GetGlobalRect().GetCenter();
+        Mouse(at, true);
+        await Frames(2);
+        Mouse(at, false);
+        await Frames(2);
     }
 
     // The full-size opening pressed into each corner, where frame and well could overlap.

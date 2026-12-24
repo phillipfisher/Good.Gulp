@@ -3,7 +3,7 @@ using Godot;
 
 namespace GoodGulp;
 
-/// <summary>Counter, Restart and Sound buttons, and the completion panel.</summary>
+/// <summary>Counter; Tray, Sound and Restart buttons, and the completion panel.</summary>
 public partial class Hud : CanvasLayer
 {
     private const float ButtonHeight = 64;
@@ -18,10 +18,13 @@ public partial class Hud : CanvasLayer
     private readonly Label _time = new();
 
     public event Action? RestartPressed;
+    public event Action? NextTrayPressed;
     public event Action<bool>? SoundToggled;
 
     public Button RestartButton { get; private set; } = null!;
     public Button SoundButton { get; private set; } = null!;
+    public Button TrayButton { get; private set; } = null!;
+    public Button NextTrayButton { get; private set; } = null!;
     public Button PlayAgainButton { get; private set; } = null!;
     public bool IsClearedShown => _panel.Visible;
     public string CountText => _count.Text;
@@ -37,18 +40,21 @@ public partial class Hud : CanvasLayer
 
         _count.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _count.VerticalAlignment = VerticalAlignment.Center;
-        SoundButton = MakeButton("Sound on", 130);
+        SoundButton = MakeButton("Sound", 88);
         SoundButton.ToggleMode = true;
         SoundButton.ButtonPressed = true;
         SoundButton.Toggled += on =>
         {
-            SoundButton.Text = on ? "Sound on" : "Sound off";
+            SoundButton.Text = on ? "Sound" : "Muted";
             SoundToggled?.Invoke(on);
         };
-        RestartButton = MakeButton("Restart", 110);
+        TrayButton = MakeButton("Tray 1", 84);
+        TrayButton.Pressed += () => NextTrayPressed?.Invoke();
+        RestartButton = MakeButton("Restart", 100);
         RestartButton.Pressed += () => RestartPressed?.Invoke();
-        _bar.AddThemeConstantOverride("separation", 10);
+        _bar.AddThemeConstantOverride("separation", 8);
         _bar.AddChild(_count);
+        _bar.AddChild(TrayButton);
         _bar.AddChild(SoundButton);
         _bar.AddChild(RestartButton);
         _root.AddChild(_bar);
@@ -57,13 +63,19 @@ public partial class Hud : CanvasLayer
         title.AddThemeFontSizeOverride("font_size", 40);
         _time.HorizontalAlignment = HorizontalAlignment.Center;
         PlayAgainButton = MakeButton("Play again", 200);
-        PlayAgainButton.AddThemeStyleboxOverride("normal", _root.Theme.GetStylebox("pressed", "Button"));
-        PlayAgainButton.AddThemeStyleboxOverride("hover", _root.Theme.GetStylebox("hover_pressed", "Button"));
         PlayAgainButton.Pressed += () => RestartPressed?.Invoke();
+        NextTrayButton = MakeButton("Next tray", 200);
+        NextTrayButton.Pressed += () => NextTrayPressed?.Invoke();
+        foreach (var button in new[] { PlayAgainButton, NextTrayButton })
+        {
+            button.AddThemeStyleboxOverride("normal", _root.Theme.GetStylebox("pressed", "Button"));
+            button.AddThemeStyleboxOverride("hover", _root.Theme.GetStylebox("hover_pressed", "Button"));
+        }
         var column = new VBoxContainer();
         column.AddThemeConstantOverride("separation", 16);
         column.AddChild(title);
         column.AddChild(_time);
+        column.AddChild(NextTrayButton);
         column.AddChild(PlayAgainButton);
         _panel.AddChild(column);
         _panel.Visible = false;
@@ -74,6 +86,8 @@ public partial class Hud : CanvasLayer
 
     public void ShowCount(int collected, int total) => _count.Text = $"Collected {collected} / {total}";
 
+    public void ShowTray(int number) => TrayButton.Text = $"Tray {number}";
+
     public void ShowCleared(float seconds)
     {
         _time.Text = $"Time: {seconds:0.0} s";
@@ -83,7 +97,8 @@ public partial class Hud : CanvasLayer
     public void HideCleared() => _panel.Visible = false;
 
     public bool IsOverControl(Vector2 position) =>
-        SoundButton.GetGlobalRect().HasPoint(position) || RestartButton.GetGlobalRect().HasPoint(position) ||
+        TrayButton.GetGlobalRect().HasPoint(position) || SoundButton.GetGlobalRect().HasPoint(position) ||
+        RestartButton.GetGlobalRect().HasPoint(position) ||
         (_panel.Visible && _panel.GetGlobalRect().HasPoint(position));
 
     public void Fit()

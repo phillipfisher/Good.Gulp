@@ -1,27 +1,31 @@
+using System.Collections.Generic;
 using Godot;
+using GoodGulp.Core;
 
 namespace GoodGulp;
 
 /// <summary>Fixed, tilted orthographic camera that keeps the whole tray inside a screen rectangle.</summary>
 public partial class TrayCamera : Camera3D
 {
-    private const float TiltDegrees = 65;
     private const float Distance = 30;
     private const float Margin = 0.25f;
 
-    // Outer corners of the tray including its frame, and the height of the tallest toy.
+    // Outer corners of the tray including its frame, with room for a toy at the back.
     private static readonly Vector3 Min = new(-6 - TrayView.FrameWidth, -TrayView.WellDepth, -8 - TrayView.FrameWidth);
     private static readonly Vector3 Max = new(6 + TrayView.FrameWidth, 0.85f, 8 + TrayView.FrameWidth);
 
-    public void Fit(Rect2 area)
+    /// <summary>Fits the tray, and any toys that stand taller than it, into the given screen area.</summary>
+    public void Fit(Rect2 area, float tiltDegrees, IReadOnlyList<ToyPlacement> toys)
     {
-        var tilt = Mathf.DegToRad(TiltDegrees);
+        var tilt = Mathf.DegToRad(tiltDegrees);
         var up = new Vector3(0, Mathf.Cos(tilt), -Mathf.Sin(tilt));
         var back = new Vector3(0, Mathf.Sin(tilt), Mathf.Cos(tilt));
 
         // Extents of the tray along the screen axes. X is symmetric.
         var low = up.Y * Min.Y + up.Z * Max.Z;
         var high = up.Y * Max.Y + up.Z * Min.Z;
+        foreach (var toy in toys)
+            high = Mathf.Max(high, up.Y * (toy.Elevation + toy.Type.Height) + up.Z * (toy.Position.Y - toy.Type.BodyRadius));
         var width = Max.X - Min.X + 2 * Margin;
         var height = high - low + 2 * Margin;
 

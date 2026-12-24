@@ -5,9 +5,12 @@ using System.Text.Json;
 
 namespace GoodGulp.Core;
 
-public sealed record ToyType(string Id, string Scene, float FitRadius, int Weight);
+/// <param name="BodyRadius">Half the width, used between toys; FitRadius decides what the opening accepts.</param>
+public sealed record ToyType(string Id, string Scene, float FitRadius, int Weight, float BodyRadius, float Height);
 
-public sealed record ToyPlacement(string Id, ToyType Type, Vector2 Position);
+/// <param name="Elevation">Height of the toy's base above the floor; above 0 only inside a stack.</param>
+/// <param name="Layer">Position within its stack, counted from the floor.</param>
+public sealed record ToyPlacement(string Id, ToyType Type, Vector2 Position, float Elevation = 0, int Layer = 0);
 
 /// <summary>Parsed, validated board file. Vector2 is (world X, world Z) throughout Core.</summary>
 public sealed class BoardData
@@ -18,6 +21,7 @@ public sealed class BoardData
     public required float InitialRadius { get; init; }
     public required float MaxRadius { get; init; }
     public required float GrowthPerWeight { get; init; }
+    public required float CameraTilt { get; init; }
     public required IReadOnlyDictionary<string, string> Palette { get; init; }
     public required IReadOnlyList<ToyPlacement> Toys { get; init; }
 
@@ -37,18 +41,35 @@ public sealed class BoardData
         foreach (var t in root.GetProperty("catalog").EnumerateArray())
         {
             var type = new ToyType(t.GetProperty("id").GetString()!, t.GetProperty("scene").GetString()!,
-                Float(t, "fitRadius"), t.GetProperty("weight").GetInt32());
+                Float(t, "fitRadius"), t.GetProperty("weight").GetInt32(),
+                t.GetProperty("dimensions")[0].GetSingle() / 2, t.GetProperty("dimensions")[1].GetSingle());
             if (!types.TryAdd(type.Id, type))
                 throw new FormatException($"Duplicate toy type '{type.Id}'");
         }
 
+        ToyType FindType(JsonElement name) => types.TryGetValue(name.GetString()!, out var type)
+            ? type
+            : throw new FormatException($"Unknown toy type '{name}'");
+
         var toys = new List<ToyPlacement>();
         foreach (var o in root.GetProperty("objects").EnumerateArray())
         {
-            var typeId = o.GetProperty("type").GetString()!;
-            if (!types.TryGetValue(typeId, out var type))
-                throw new FormatException($"Unknown toy type '{typeId}'");
-            toys.Add(new ToyPlacement(o.GetProperty("id").GetString()!, type, Point(o)));
+            var id = o.GetProperty("id").GetString()!;
+            if (!o.TryGetProperty("stack", out var stack))
+            {
+                toys.Add(new ToyPlacement(id, FindType(o.GetProperty("type")), Point(o)));
+                continue;
+            }
+
+            // A stack lists its toys from the floor up.
+            var elevation = 0f;
+            var layer = 0;
+            foreach (var item in stack.EnumerateArray())
+            {
+                var type = FindType(item);
+                toys.Add(new ToyPlacement($"{id}/{toys.Count}", type, Point(o), elevation, layer++));
+                elevation += type.Height;
+            }
         }
 
         var board = root.GetProperty("board");
@@ -60,6 +81,7 @@ public sealed class BoardData
             InitialRadius = Float(board, "initialRadius"),
             MaxRadius = Float(board, "maxRadius"),
             GrowthPerWeight = Float(board, "growthPerWeight"),
+            CameraTilt = board.TryGetProperty("cameraTilt", out var tilt) ? tilt.GetSingle() : 65,
             Palette = palette,
             Toys = toys,
         };
@@ -79,7 +101,7 @@ public sealed class BoardData
         {
             if (!ids.Add(toy.Id))
                 throw new FormatException($"Duplicate toy id '{toy.Id}'");
-            if (toy.Type.FitRadius <= 0 || toy.Type.Weight <= 0)
+            if (toy.Type.FitRadius <= 0 || toy.Type.Weight <= 0 || toy.Type.Height <= 0 || toy.Type.BodyRadius <= 0)
                 throw new FormatException($"Invalid type for '{toy.Id}'");
             if (MathF.Abs(toy.Position.X) + toy.Type.FitRadius > Width / 2 ||
                 MathF.Abs(toy.Position.Y) + toy.Type.FitRadius > Depth / 2)
