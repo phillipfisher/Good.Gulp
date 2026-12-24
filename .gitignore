@@ -424,3 +424,18 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Godot cache, exports and local credentials
+.godot/
+.mono/
+/android/
+/build/
+export_credentials.cfg
+*.keystore
+*.jks
+*.mobileprovision
+*.p12
+*.apk
+*.aab
+*.ipa
+*.pck

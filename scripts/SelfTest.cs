@@ -1,0 +1,262 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using GoodGulp.Core;
+using Vec2 = System.Numerics.Vector2;
+
+namespace GoodGulp;
+
+/// <summary>
+/// In-engine check that plays the real scene with synthetic input events (debug builds only).
+/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play] [--shots=DIR]
+/// The parts are independent, so headless runs of them can go in parallel.
+/// </summary>
+public partial class SelfTest : Node
+{
+    private Game _game = null!;
+    private string? _shots;
+    private string _part = "";
+    private int _failures;
+
+    private GulpSession Session => _game.Session;
+    private Vector2 Center => _game.Hud.PlayArea.GetCenter();
+
+    public static void StartIfRequested(Game game)
+    {
+        var args = OS.GetCmdlineUserArgs();
+        var test = args.FirstOrDefault(a => a.Split('=')[0] == "--self-test");
+        if (test is null)
+            return;
+        var part = test.Contains('=') ? test.Split('=')[1] : "";
+        var shots = args.FirstOrDefault(a => a.StartsWith("--shots="))?["--shots=".Length..];
+        game.AddChild(new SelfTest { _game = game, _shots = shots, _part = part });
+    }
+
+    public override async void _Ready()
+    {
+        try
+        {
+            await Frames(5);
+            await Shot("start");
+            if (_part is not ("" or "input" or "layout" or "play"))
+                Check(false, $"unknown part '{_part}'");
+            if (_part is "" or "input")
+                await PointerChecks();
+            if (_part is "" or "layout")
+                await ResizeChecks();
+            for (var round = 1; round <= 3 && (_part is "" or "play"); round++)
+                await PlayRound(round);
+        }
+        catch (Exception e)
+        {
+            Check(false, e.ToString());
+        }
+        GD.Print(_failures == 0 ? "SELF-TEST PASSED" : $"SELF-TEST FAILED ({_failures})");
+        GetTree().Quit(_failures == 0 ? 0 : 1);
+    }
+
+    private async Task PointerChecks()
+    {
+        var swipe = new Vector2(-60, -50);
+
+        await MouseSwipe(swipe);
+        var byMouse = Session.HolePosition;
+        Check(byMouse != Start, "mouse drag moves the hole");
+        await Frames(20);
+        Check(byMouse == Session.HolePosition, "hole stays put after release");
+
+        await Restart();
+        Touch(0, Center, true);
+        for (var i = 1; i <= 10; i++) { DragTouch(0, Center + swipe * i / 10, swipe / 10); await Frames(1); }
+        await Frames(20);
+        Touch(0, Center + swipe, false);
+        await Frames(2);
+        Check(Vec2.Distance(byMouse, Session.HolePosition) < 0.01f, "touch and mouse drags match");
+
+        await Restart();
+        Touch(0, Center, true);
+        Touch(1, Center + new Vector2(80, 0), true);
+        DragTouch(1, Center + new Vector2(-80, -80), new Vector2(-160, -80));
+        await Frames(10);
+        Check(Session.HolePosition == Start, "second finger is ignored");
+        DragTouch(0, Center + new Vector2(0, -30), new Vector2(0, -30));
+        await Frames(10);
+        Check(Session.HolePosition != Start, "first finger still steers");
+        Touch(0, Center, false);
+        DragTouch(1, Center, new Vector2(80, 80));
+        var held = Session.HolePosition;
+        await Frames(10);
+        Check(held == Session.HolePosition, "leftover finger does not take over");
+        Touch(1, Center, false);
+
+        await Restart();
+        Touch(0, Center, true);
+        _game.Pointer.Notification((int)NotificationApplicationFocusOut);
+        DragTouch(0, Center + swipe, swipe);
+        await Frames(10);
+        Check(!_game.Pointer.IsActive && Session.HolePosition == Start, "focus loss cancels the drag");
+        Touch(0, Center, false);
+
+        var button = _game.Hud.RestartButton.GetGlobalRect().GetCenter();
+        Mouse(button, true);
+        MoveMouse(button + new Vector2(-40, 60), new Vector2(-40, 60));
+        await Frames(10);
+        Check(Session.HolePosition == Start, "dragging off a button does not move the hole");
+        Mouse(button + new Vector2(-40, 60), false);
+        await Frames(2);
+
+        await MouseSwipe(swipe);
+        Touch(0, button, true);
+        await Frames(2);
+        Touch(0, button, false);
+        await Frames(3);
+        Check(Session.HolePosition == Start && !Session.Started, "tapping Restart restarts");
+
+        await MouseSwipe(swipe);
+        for (var i = 0; i < 3; i++) await Restart();
+        Check(Session.HolePosition == Start && Session.CollectedCount == 0, "three quick restarts are clean");
+
+        foreach (var pressed in new[] { true, false })
+        {
+            Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Left, Pressed = pressed });
+            await Frames(10);
+        }
+        Check(Session.HolePosition.X < Start.X - 0.5f, "arrow keys move the hole");
+        await Restart();
+    }
+
+    private async Task ResizeChecks()
+    {
+        var window = GetWindow();
+        var original = window.Size;
+        foreach (var size in new Vector2I[] { new(1280, 720), new(1000, 1000), new(360, 780), new(844, 390) })
+        {
+            window.Size = size;
+            await Frames(8);
+            var area = _game.Hud.PlayArea.Grow(0.5f);
+            var fits = true;
+            foreach (var x in new[] { -6.6f, 6.6f })
+                foreach (var z in new[] { -8.6f, 8.6f })
+                    fits &= area.HasPoint(_game.Camera.UnprojectPosition(new Vector3(x, 0, z)));
+            Check(fits, $"tray fits the play area at {size.X}x{size.Y} (window reports {window.Size})");
+            var point = new Vector3(3, 0, 4);
+            var error = _game.Camera.ToGround(_game.Camera.UnprojectPosition(point)).DistanceTo(point);
+            Check(error < 0.005f, // under a tenth of a pixel at the smallest size
+                $"screen/ground mapping holds at {size.X}x{size.Y} (error {error:0.000000} units)");
+            await MouseSwipe(new Vector2(0, -40));
+            Check(Session.HolePosition.Y < Start.Y - 0.3f, $"drag works at {size.X}x{size.Y}");
+            await Shot($"resize-{size.X}x{size.Y}");
+            await Restart();
+        }
+        window.Size = original;
+        await Frames(8);
+    }
+
+    private async Task PlayRound(int round)
+    {
+        var finger = Center;
+        Mouse(finger, true);
+        while (!Session.IsCleared && Session.Elapsed < 120)
+        {
+            var goal = Session.Toys.Where(t => t.State == ToyState.Idle && Rules.Fits(Session.Radius, t.Placement.Type.FitRadius))
+                .MinBy(t => Vec2.Distance(t.Position, Session.HolePosition));
+            if (goal is not null)
+            {
+                var step = goal.Position - Session.HolePosition;
+                if (step.Length() > 0.1f)
+                    step = Vec2.Normalize(step) * 0.1f;
+                var from = _game.Camera.UnprojectPosition(Vector3.Zero);
+                var pixels = _game.Camera.UnprojectPosition(new Vector3(step.X, 0, step.Y)) - from;
+                MoveMouse(finger += pixels, pixels);
+            }
+            var before = Session.CollectedCount;
+            await Frames(1);
+            if (round == 1 && before != Session.CollectedCount && Session.CollectedCount is 5 or 20 or 32)
+                await Shot($"collected-{Session.CollectedCount}");
+            if (round == 1 && Session.Toys.Any(t => t.State == ToyState.Consuming && t.Progress is > 0.4f and < 0.5f && t.Placement.Id is "bead-4" or "block-3" or "spool-2"))
+                await Shot($"swallow-{Session.CollectedCount}");
+        }
+        Mouse(finger, false);
+        await Frames(5);
+        Check(Session.CollectedCount == 36 && _game.Hud.CountText == "Collected 36 / 36", $"round {round}: all 36 collected in {Session.Elapsed:0.0} s");
+        Check(_game.Hud.IsClearedShown, $"round {round}: completion panel shown");
+        Check(_game.GetNode("Toys").GetChildren().Cast<Node3D>().All(n => !n.Visible), $"round {round}: no toys left visible");
+        if (round == 1)
+            await Shot("cleared");
+
+        var again = _game.Hud.PlayAgainButton.GetGlobalRect().GetCenter();
+        Mouse(again, true);
+        await Frames(2);
+        Mouse(again, false);
+        await Frames(3);
+        Check(!_game.Hud.IsClearedShown && Session.CollectedCount == 0 && Session.HolePosition == Start, $"round {round}: Play again resets");
+        Check(_game.GetNode("Toys").GetChildren().Cast<Node3D>().All(n => n.Visible && n.Scale.IsEqualApprox(Vector3.One)), $"round {round}: toys are back");
+    }
+
+    private static Vec2 Start => new(0, 7);
+
+    private async Task Restart()
+    {
+        _game.Hud.RestartButton.EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(2);
+    }
+
+    private async Task MouseSwipe(Vector2 swipe)
+    {
+        Mouse(Center, true);
+        for (var i = 1; i <= 10; i++) { MoveMouse(Center + swipe * i / 10, swipe / 10); await Frames(1); }
+        await Frames(20);
+        Mouse(Center + swipe, false);
+        await Frames(2);
+    }
+
+    // Pushed at the viewport in canvas coordinates, following the same route as real events from there on.
+    private void Push(InputEvent e) => GetViewport().PushInput(e, true);
+
+    private void Mouse(Vector2 at, bool pressed) => Push(new InputEventMouseButton
+    {
+        ButtonIndex = MouseButton.Left, Pressed = pressed, Position = at, GlobalPosition = at,
+        ButtonMask = pressed ? MouseButtonMask.Left : 0,
+    });
+
+    private void MoveMouse(Vector2 at, Vector2 relative) => Push(new InputEventMouseMotion
+    {
+        Position = at, GlobalPosition = at, Relative = relative, ButtonMask = MouseButtonMask.Left,
+    });
+
+    private void Touch(int index, Vector2 at, bool pressed)
+    {
+        Push(new InputEventScreenTouch { Index = index, Position = at, Pressed = pressed });
+        if (index == 0) // what the engine does for real touches when emulating a mouse
+            Push(new InputEventMouseButton
+            {
+                Device = (int)InputEvent.DeviceIdEmulation, ButtonIndex = MouseButton.Left, Pressed = pressed,
+                Position = at, GlobalPosition = at, ButtonMask = pressed ? MouseButtonMask.Left : 0,
+            });
+    }
+
+    private void DragTouch(int index, Vector2 at, Vector2 relative) =>
+        Push(new InputEventScreenDrag { Index = index, Position = at, Relative = relative });
+
+    private async Task Frames(int count)
+    {
+        for (var i = 0; i < count; i++)
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    private async Task Shot(string name)
+    {
+        if (_shots is null || DisplayServer.GetName() == "headless")
+            return;
+        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        GetViewport().GetTexture().GetImage().SavePng($"{_shots}/{name}.png");
+    }
+
+    private void Check(bool ok, string what)
+    {
+        if (!ok)
+            _failures++;
+        GD.Print($"{(ok ? "PASS" : "FAIL")}  {what}");
+    }
+}
