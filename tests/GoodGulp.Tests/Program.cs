@@ -3,13 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using GoodGulp.Core;
 
 // Dependency-free runner: each test throws on failure; exit code 1 if any fail.
 var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "toy-tray.json"));
 var board = BoardData.Parse(json);
-var stacks = BoardData.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "stack-tray.json")));
+var stackJson = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "stack-tray.json"));
+var stacks = BoardData.Parse(stackJson);
 const float Frame = 1f / 60f;
 var failures = 0;
 
@@ -195,10 +197,9 @@ Test("leaving mid-swallow drops the rest onto the floor", () =>
     var s = new GulpSession(stacks);
     var tower = Tower(s, "beads-3");
     Approach(s, tower[0].Position, 6, () => tower[0].State != ToyState.Idle);
-    for (var i = 0; i < 20; i++) { s.Drag(new Vector2(0, 1.5f)); s.Step(Frame); }
+    for (var i = 0; i < 20; i++) { s.Drag(new Vector2(-1.5f, 1.5f)); s.Step(Frame); }
     Run(s, 2);
-    Check(tower[0].State == ToyState.Collected && tower[^1].State == ToyState.Idle);
-    Check(tower[^1].Elevation < tower[^1].Placement.Elevation, "nothing may hang in the air");
+    Check(tower[0].State == ToyState.Collected && tower.Any(t => t.State == ToyState.Idle));
     foreach (var toy in tower.Where(t => t.State == ToyState.Idle))
         Check(toy.IsOnFloor || toy.Support is { State: ToyState.Idle } below && toy.Elevation == below.Top, "supported");
 });
@@ -207,10 +208,61 @@ Test("clipping a stack's edge topples it", () =>
 {
     var s = new GulpSession(stacks);
     var tower = Tower(s, "beads-3");
-    Approach(s, tower[0].Position + new Vector2(0, 0.6f), 4);
+    Approach(s, tower[0].Position + new Vector2(0, 0.65f), 4);
     Run(s, 2);
     Check(tower.All(t => t.State == ToyState.Collected || t.IsOnFloor), "still standing");
     Check(tower.Any(t => Vector2.Distance(t.Position, t.Placement.Position) > 0.4f), "pieces scatter");
+});
+
+Test("toys tip only when their center loses support", () =>
+{
+    foreach (var (fit, radius) in new[] { (0.25f, 0.65f), (0.86f, 1.1f), (1.08f, 1.15f), (1.08f, 1.5f) })
+    {
+        var tip = Rules.TipDistance(radius, fit);
+        Check(tip < radius, "a toy centered outside the opening must stay put");
+        Check(MathF.Abs(tip * tip + fit * fit - radius * radius) < 0.0001f);
+    }
+    Check(Rules.TipDistance(0.8f, 0.86f) == 0, "does not fit");
+
+    // In play: a bead just beyond its balance point never moves; just inside, it goes in.
+    foreach (var (offset, taken) in new[] { (0.62f, false), (0.58f, true) })
+    {
+        var s = new GulpSession(board);
+        var bead = s.Toys.First(t => t.Placement.Id == "bead-4");
+        Approach(s, bead.Position + new Vector2(0, offset), 3);
+        Run(s, 1);
+        Check(bead.State == ToyState.Collected == taken, $"offset {offset}");
+        Check(taken || bead.Position == bead.Placement.Position, "must not be dragged");
+    }
+});
+
+Test("brushing past a tower topples it at slow, normal and fast speeds", () =>
+{
+    foreach (var speed in new[] { 1f, 3f, 6f, 10f })
+    {
+        var s = new GulpSession(stacks);
+        var tower = Tower(s, "beads-3");
+        Approach(s, tower[0].Position + new Vector2(-0.9f, 0.62f), 6);
+        Approach(s, tower[0].Position + new Vector2(0.9f, 0.62f), speed);
+        Run(s, 1.5f);
+        Check(tower.All(t => t.State != ToyState.Idle || t.IsOnFloor), $"still standing at speed {speed}");
+    }
+});
+
+Test("a falling tower knocks over the next one", () =>
+{
+    var root = JsonNode.Parse(stackJson)!;
+    root["board"]!["initialRadius"] = 0.95;
+    root["objects"] = JsonNode.Parse("""
+        [ { "id": "a", "x": 0, "z": 0, "stack": ["block", "block", "block", "block", "block"] },
+          { "id": "b", "x": -2, "z": 2.3, "stack": ["block", "block", "block", "block", "block"] } ]
+        """);
+    var s = new GulpSession(BoardData.Parse(root.ToJsonString()));
+    Approach(s, new Vector2(3, 3), 6);
+    Approach(s, new Vector2(-0.75f, 0.9f), 6);
+    Run(s, 2);
+    Check(Tower(s, "a").All(t => t.State != ToyState.Idle || t.IsOnFloor), "first tower");
+    Check(Tower(s, "b").All(t => t.State != ToyState.Idle || t.IsOnFloor), "second tower");
 });
 
 Test("a stack whose base does not fit ignores the opening", () =>
@@ -331,10 +383,14 @@ static ToyModel[] Tower(GulpSession s, string id) =>
 
 static void Approach(GulpSession s, Vector2 goal, float speed, Func<bool>? until = null)
 {
+    // A cursor travels at constant speed and the opening follows it, so it never overshoots.
+    var cursor = s.HolePosition;
     for (var i = 0; i < 1200 && Vector2.Distance(goal, s.HolePosition) > 0.005f && until?.Invoke() != true; i++)
     {
-        var d = goal - s.HolePosition;
-        s.Drag(d.Length() > speed * Frame ? Vector2.Normalize(d) * speed * Frame : d);
+        var d = goal - cursor;
+        var step = d.Length() > speed * Frame ? Vector2.Normalize(d) * speed * Frame : d;
+        cursor += step;
+        s.Drag(step);
         s.Step(Frame);
     }
 }

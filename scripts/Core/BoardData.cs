@@ -6,7 +6,9 @@ using System.Text.Json;
 namespace GoodGulp.Core;
 
 /// <param name="BodyRadius">Half the width, used between toys; FitRadius decides what the opening accepts.</param>
-public sealed record ToyType(string Id, string Scene, float FitRadius, int Weight, float BodyRadius, float Height);
+/// <param name="SupportReach">How far off-center another toy can stand on this one, as a fraction of BodyRadius. Low for round tops.</param>
+public sealed record ToyType(string Id, string Scene, float FitRadius, int Weight, float BodyRadius, float Height,
+    float SupportReach);
 
 /// <param name="Elevation">Height of the toy's base above the floor; above 0 only inside a stack.</param>
 /// <param name="Layer">Position within its stack, counted from the floor.</param>
@@ -42,7 +44,8 @@ public sealed class BoardData
         {
             var type = new ToyType(t.GetProperty("id").GetString()!, t.GetProperty("scene").GetString()!,
                 Float(t, "fitRadius"), t.GetProperty("weight").GetInt32(),
-                t.GetProperty("dimensions")[0].GetSingle() / 2, t.GetProperty("dimensions")[1].GetSingle());
+                t.GetProperty("dimensions")[0].GetSingle() / 2, t.GetProperty("dimensions")[1].GetSingle(),
+                t.TryGetProperty("supportReach", out var reach) ? reach.GetSingle() : 0.65f);
             if (!types.TryAdd(type.Id, type))
                 throw new FormatException($"Duplicate toy type '{type.Id}'");
         }

@@ -31,11 +31,22 @@ public sealed class ToyView
             ? new Vector3(inward.Y, 0, -inward.X).Normalized()
             : Vector3.Right;
 
-        var lean = _toy.LeanDirection;
-        var tumble = _toy.Lean > 0.001f
-            ? new Basis(new Vector3(lean.Y, 0, -lean.X).Normalized(), _toy.Lean)
-            : Basis.Identity;
-        var basis = (new Basis(axis, p * TiltRadians) * tumble).Scaled(Vector3.One * Mathf.Lerp(1, EndScale, p));
-        _node.Transform = new Transform3D(basis, new Vector3(ground.X, _toy.Elevation - SinkDepth * p * p, ground.Y));
+        var type = _toy.Placement.Type;
+        var middle = Vector3.Up * type.Height / 2;
+        var tumble = Basis.Identity;
+        var lift = 0f;
+        if (_toy.Lean != 0)
+        {
+            var lean = _toy.LeanDirection;
+            tumble = new Basis(new Vector3(lean.Y, 0, -lean.X).Normalized(), _toy.Lean);
+            // Turn about the middle, raised so that the lowest edge stays on the surface.
+            if (type.Height < 2 * type.BodyRadius)
+                lift = Mathf.Abs(Mathf.Cos(_toy.Lean)) * type.Height / 2 + Mathf.Abs(Mathf.Sin(_toy.Lean)) * type.BodyRadius - type.Height / 2;
+        }
+
+        var swallow = new Basis(axis, p * TiltRadians).Scaled(Vector3.One * Mathf.Lerp(1, EndScale, p));
+        var pivot = middle - tumble * middle + Vector3.Up * lift * (1 - p);
+        _node.Transform = new Transform3D(swallow * tumble,
+            new Vector3(ground.X, _toy.Elevation - SinkDepth * p * p, ground.Y) + swallow * pivot);
     }
 }

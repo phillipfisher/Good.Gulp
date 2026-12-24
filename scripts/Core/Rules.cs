@@ -13,6 +13,14 @@ public static class Rules
     public static bool CanCollect(float openingRadius, float fitRadius, float centerDistance) =>
         Fits(openingRadius, fitRadius) && centerDistance <= openingRadius - fitRadius + AlignmentSlack;
 
+    /// <summary>
+    /// How close the opening's center must be before a toy loses its balance. The toy stands on whatever part of
+    /// its base is still on the floor; it tips once its center is no longer between the two points where its edge
+    /// crosses the lip, which is when distance^2 + fit^2 &lt; opening^2. Zero for toys that do not fit.
+    /// </summary>
+    public static float TipDistance(float openingRadius, float fitRadius) =>
+        MathF.Sqrt(MathF.Max(0, openingRadius * openingRadius - fitRadius * fitRadius));
+
     public static float TargetRadius(float initial, float max, float growthPerWeight, int weight) =>
         MathF.Min(max, MathF.Sqrt(initial * initial + growthPerWeight * weight));
 

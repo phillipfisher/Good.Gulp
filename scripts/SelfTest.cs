@@ -224,7 +224,7 @@ public partial class SelfTest : Node
         // Stop with the opening clipping the edge of the next one.
         await Restart();
         tower = Session.Toys.Where(t => t.Placement.Id.StartsWith("beads-3/")).ToArray();
-        await Steer(tower[0].Position + new Vec2(0, 0.6f), 150, "stack-topple", () => tower.Any(t => t.Lean > 0.3f));
+        await Steer(tower[0].Position + new Vec2(0, 0.65f), 150, "stack-topple", () => tower.Any(t => t.Lean > 0.6f));
         await Frames(120);
         Check(tower.All(t => t.State == ToyState.Collected || t.IsOnFloor), "clipping the edge collapses the stack");
         await Restart();
@@ -244,7 +244,8 @@ public partial class SelfTest : Node
         }
         tower = Session.Toys.Where(t => t.Placement.Id.StartsWith("blocks-3/")).ToArray();
         await Steer(tower[0].Position + new Vec2(0, 2), 120, "", null);
-        await Steer(tower[0].Position + new Vec2(0, 0.6f), 80, "stack-big-topple", () => tower.Count(t => t.Lean > 0.4f) >= 2);
+        await Steer(tower[0].Position + new Vec2(0, 0.95f), 48, "stack-big-topple", () => tower.Count(t => t.Lean > 0.6f) >= 2);
+        await Shot("stack-big-topple-2");
         await Frames(90);
         await Shot("stack-toppled");
         await Restart();
