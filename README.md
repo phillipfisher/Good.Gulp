@@ -141,7 +141,7 @@ A board entry with a `stack` list builds a tower from the floor up (see `assets/
 
 - **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 9.6 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. The bot takes 13.4 s on tray 2. A person's first round will be slower, but this needs a playtest.
 - Toppled toys slide and lean, but do not tumble end over end or roll.
-- Nobody has listened to the plops yet; only the code path has run.
+- Sound was confirmed working by the owner; it has not been checked on a phone.
 - In portrait on tall phones the tray fills the width, leaving empty space above and below.
 
 ## Verdict
