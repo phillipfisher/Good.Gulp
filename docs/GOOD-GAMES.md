@@ -6,9 +6,9 @@ Reviewed 24 December 2026.
 
 | Repository | Commit reviewed | Version |
 | --- | --- | --- |
-| [Good.Games](https://github.com/phillipfisher/Good.Games) | `34ac672aa7b868c189bfe1b737b92af9850ba011` | 1.0.0 |
+| [Good.Games](https://github.com/phillipfisher/Good.Games) | `c2b3e1bd7c2ed67c39a999ec02b15be7582741e2` | 1.8.0 |
 | [Good.Frame](https://github.com/phillipfisher/Good.Frame) | `2f61f638e66a8e4bbbbdfe72276a991fe6fa406a` | 0.1.0-preview.1, catalog revision 1 |
-| [Good.Family](https://github.com/phillipfisher/Good.Family) | `6126bdab943a350c408c8c30eb063ec32e3d5d80` | 0.1.0-preview.1 |
+| [Good.Family](https://github.com/phillipfisher/Good.Family) | `cbc075ab4d3e8adb4c1aeffd64f58f691829deeb` | 0.1.0-preview.1 |
 
 Work began on Good.Family `3caf60a833ccf658af8ab3b4313c099dc76c3818`. The later commits change its app, documents and license metadata, but not the Core, Storage or Client code.
 
@@ -30,7 +30,7 @@ Good.Frame's game shell, picker and avatar views are .NET MAUI controls, and MAU
 | Used directly from the packages | Written here for Godot |
 | --- | --- |
 | `FamilyClient`: sessions, PINs, limits, extensions, locking, migration | `FamilyGate`: picker, PIN, extra time and error screens |
-| `SqliteFamilyStore`, `FamilyProtocolClient`, `FamilyPlatform` | `DesktopFamilyLocator`, `AndroidFamilyLocator`, `GodotDispatcher` |
+| `SqliteFamilyStore`, `FamilyProtocolClient`, `FamilyPlatform` | `DesktopFamilyLocator`, `AndroidFamilyLocator`, `AppleFamilyLocator`, `GodotDispatcher` |
 | `FamilyStrings`, avatar pictures | `AvatarView`, `Screen` (theme and controls) |
 | `PlayerFolders`, `AvatarFrameState`, `AvatarFrameStrings` | `PlayerHost`, `SaveStore`, frame drawing |
 
@@ -41,7 +41,7 @@ There is no second copy of the family rules. MAUI assemblies come along as a pas
 | Windows | The shared store at the location the official client uses, opened through its store class. It is created on first start, as the official client does |
 | Android | The Good Family app's content provider. Not installed means standalone. Disabled, failing or signed differently is an error, never standalone |
 | macOS, Linux | Standalone: Good Family does not exist there |
-| iOS | Refuses to start play, because the shared App Group store cannot be reached yet from Godot. Failing closed is deliberate |
+| iOS | The shared store in the App Group `group.com.phillipfisher.goodgames`, opened through its store class like the official client. The folder is found through the Objective-C runtime, without a native plugin. A build without the App Group refuses to start play |
 
 ## Behavior
 
@@ -58,7 +58,7 @@ There is no second copy of the family rules. MAUI assemblies come along as a pas
 | --- | --- |
 | Free, no ads, purchases, accounts or tracking, offline | Met. The APK has no internet permission |
 | Slogan and names | Met, on the About page |
-| App icon | **Awaiting approval.** Good.Games only has a candidate for Good Gulp, so the PoC icon stays |
+| App icon | The Good.Games Good Gulp icon, approved in its catalog; see [assets/brand](../assets/brand/README.md) |
 | Contrast (WCAG AA), light and dark | Tested for menu colors |
 | Larger text, reduced motion, sound and haptics switches | Present. Sound and haptics are independent |
 | Touch targets | At least 48 dp, tested in portrait and landscape |
@@ -66,6 +66,8 @@ There is no second copy of the family rules. MAUI assemblies come along as a pas
 | Screen readers | Names and announcements are set. **Never tried with a real screen reader** |
 | Localization | English only. Text is collected in `Strings.cs` and `FamilyStrings` |
 | Music | None, so there is no music switch |
+| Apple actions | All three standard actions, pinned to the Good.Games commit above; see the [README](../README.md#apple-actions) |
+| Shared palette and typography (new in Good.Games since 1.0.0) | **Not adopted yet.** Menus keep their earlier colors |
 
 ## Changes other repositories need
 
@@ -81,11 +83,9 @@ Nothing was changed there.
 7. Rebuild the packages with the corrected license, under a new version, and publish them so that games need no copies.
 
 **Good.Games**
-1. Record that the Godot integration is now validated on Windows and the Android emulator.
-2. Provide menu colors that do not depend on an engine.
+1. Record the Godot integration and the platforms it was tested on.
+2. The website's Good Gulp privacy section still describes a prototype; it has to match [PRIVACY.md](../PRIVACY.md) before release.
 
 **Owner decisions**
-1. Approve or reject the Good Gulp icon.
-2. Choose the permanent app ID. It is still `com.goodgames.goodgulp.poc`, while the family's other apps use `com.phillipfisher.*`.
-3. Sign Good Gulp and Good Family with the same Android key. Otherwise the game refuses to start play when Good Family is installed.
-4. Change the catalog status from "planned" when it is released.
+1. Sign Good Gulp and Good Family with the same Android key. Otherwise the game refuses to start play when Good Family is installed.
+2. Change the catalog status from "planned" when it is released.

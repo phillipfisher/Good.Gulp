@@ -30,7 +30,7 @@ Drag anywhere to move the opening. It swallows toys that fit, grows, and then fi
 
 ## Players and saves
 
-- **With Good Family** (Android and Windows), the game shows the family's players. PINs, blocked games and daily limits apply, and a parent can add time with the Family PIN. Players and limits are managed only in Good Family.
+- **With Good Family** (iPhone, iPad, Android and Windows), the game shows the family's players. PINs, blocked games and daily limits apply, and a parent can add time with the Family PIN. Players and limits are managed only in Good Family.
 - **Without it**, the game works on its own with one local player. macOS and Linux always work this way.
 - Every player has their own rounds, best times, settings, achievements and avatar frames.
 - On Android both apps must be signed with the same key. Otherwise Good Gulp refuses to start play.
@@ -118,9 +118,33 @@ $env:GODOT_ANDROID_KEYSTORE_DEBUG_PATH = "$env:LOCALAPPDATA\Xamarin\Mono for And
 
 Never commit a release keystore.
 
-**iOS** can only be exported on a Mac with Xcode. Fill in the App Store Team ID in the iOS preset locally, then run `--export-debug iOS build/ios/GoodGulp.ipa`. The bundle identifier `com.goodgames.goodgulp.poc` is a placeholder.
+**iOS** can only be exported on a Mac with Xcode. The TestFlight action below does that, so no Mac is needed here.
 
 See Godot's [C#](https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/), [Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html) and [iOS](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html) guides.
+
+## Apple actions
+
+The three standard Good Games actions, described in [APPLE-WORKFLOWS.md](https://github.com/phillipfisher/Good.Games/blob/main/docs/APPLE-WORKFLOWS.md). Each runs only when started by hand. The files in `.github/workflows` call the shared workflows at a pinned Good.Games commit; the parts specific to this game are in `.github/scripts/good-games`. None of them submits for review, releases or changes signing.
+
+| Action | What it does here |
+| --- | --- |
+| [iOS TestFlight](https://github.com/phillipfisher/Good.Gulp/actions/workflows/ios-testflight.yml) | From `main` only: runs the tests, builds and signs the iPhone app, checks its ID, version, profile, App Group and C# code, and uploads it to TestFlight |
+| [Screenshot Maker](https://github.com/phillipfisher/Good.Gulp/actions/workflows/ios-screenshots.yml) | Plays through the real game on iPhone and iPad simulators with invented players, and attaches raw pictures and App Store layouts to the run. The iPhone part first checks a normal start with the shared family store |
+| [Apple App Store Connect Metadata Upload](https://github.com/phillipfisher/Good.Gulp/actions/workflows/app-store-metadata.yml) | Compares [appstore/listing.json](appstore/README.md) with App Store Connect. Changes it only with `apply_changes` |
+
+```powershell
+gh workflow run ios-testflight.yml -R phillipfisher/Good.Gulp -f confirm_upload=true
+```
+```powershell
+gh workflow run ios-screenshots.yml -R phillipfisher/Good.Gulp
+```
+```powershell
+gh workflow run app-store-metadata.yml -R phillipfisher/Good.Gulp -f version=1.0 -f apply_changes=false -f upload_screenshots=false
+```
+
+The version comes from `project.godot`; the iOS and Android presets must match it. The build number is `<run>.<attempt>`, so keep the file name `ios-testflight.yml`. The actions use the same six repository secrets as Good Family, and a provisioning profile that includes the App Group `group.com.phillipfisher.goodgames`.
+
+The simulator pictures come from a tour in `scripts/StoreTour.cs`, which release builds leave out. Try it on a PC with `--self-test=store --shots=DIR`. Godot 4.8 has only an Intel simulator library, so Screenshot Maker uses the `macos-15` runner and iOS 18.
 
 ## Results by platform
 
@@ -132,7 +156,7 @@ Version 0.2.0, checked on 2026-12-24 on Windows 11.
 | Linux x64 | Pass | All six self-test parts pass headless in WSL 2 Ubuntu, standalone and with the test store. Not run on a native Linux desktop. |
 | macOS universal | Pass (ad-hoc signed) | **Not run.** No Mac available. |
 | Android arm64 + x86_64 | Pass (debug APK, 195 MB) | Runs on an x86_64 **emulator**. With the real Good Family app: shared players, a daily limit, wrong and right PINs, a Family PIN extension, locking after a restart, and refusing to play while Good Family is disabled. Without it: standalone play. In both, a round continued after the app was closed. Blocking the game or running out of time in mid-round was only tested on desktop. **Not run on a phone**, so the arm64 code, on-screen keyboard, haptics and frame rate are untested. |
-| iOS | **Blocked** | Godot reports: "Exporting to an Apple Embedded platform when using C#/.NET is experimental and requires macOS." Needs a Mac, Xcode, a signing team and a way to reach the shared family store. |
+| iOS arm64 | Pass (signed; builds 7.1 and 9.1 accepted by App Store Connect on 2026-12-25 UTC) | On a simulated iPhone 16 Pro with iOS 18.6: reaches the menu with the shared family store in the App Group, and passes the `family` self-test without 3D drawing. **Not run on a real iPhone or iPad**, so the arm64 code, touch, speed, sound and haptics are untested, as is sharing players with the Good Family app. |
 
 Earlier results for the unchanged gameplay (2026-12-23, RTX 3060 Laptop GPU): 60 fps with vsync and over 1,300 fps without on the idle opening board; tray 1 was cleared on the emulator by injected touch swipes.
 
@@ -145,7 +169,7 @@ Godot labels C# export to Android and iOS experimental. The APK asks for vibrati
 - [x] Size tiers unlock in order; all 36 toys are reachable, including edges; no double awards or stuck animations.
 - [x] Fit boundary, alignment, duplicate reservation, growth, board data, reachability, rapid drag, release and three restarts are tested.
 - [x] Clear, completion panel and replay work, with no forced timer. No network code, SDKs or permissions.
-- [ ] Mobile: Android exports and runs on an emulator. A real phone, its frame rate, and all of iOS are outstanding.
+- [ ] Mobile: Android exports and runs on an emulator. iOS builds, uploads to TestFlight and starts in a simulator. Real phones and their frame rate are outstanding.
 - [x] README records actual results; no credentials or binaries are committed.
 
 ## Tuning and deviations
@@ -176,7 +200,7 @@ This map goes beyond the single small tray in the spec, at the owner's request.
 - **Slow start on Android.** The emulator showed a blank background for 10 to 20 s before the menu, up from 6 to 7 s before 0.2.0. Finding Good Family takes about 6 s of that. It has not been measured on a phone.
 - Android builds grew from 87 to 195 MB, partly because of .NET MAUI, which Good.Frame depends on.
 - On Android, changes made in Good Family are noticed at the next regular check, not at once.
-- The app icon is still the PoC one; see [docs/GOOD-GAMES.md](docs/GOOD-GAMES.md).
+- The Android app ID changed on 2026-12-24, so new builds install next to older test builds and do not take over their saves.
 - Tray 3 is long. A bot moving at about 10 units/s clears it in 156 s, so expect a person to need several minutes at least.
 - **Rounds may be too short.** The goal is 30-90 seconds. A bot that always takes the nearest toy finishes in 10.8 s at a moderate 6 units/s, and the scripted emulator swipes took 17.6 s. (That swipe time predates the no-suction rules.) The bot takes 24.8 s on tray 2. A person's first round will be slower, but this needs a playtest.
 - Towers whose bottom toy is still too big do not react to the opening at all. Tumbling is approximate, so falling toys can briefly overlap.
@@ -192,4 +216,4 @@ Next steps, in order:
 1. Install the APK on a real arm64 phone with Good Family; check feel, start time, on-screen keyboard, sound and frame rate.
 2. Run the family playtest in [docs/POC.md](docs/POC.md).
 3. If rounds feel short, adjust growth, board size or toy count in the board files under `assets/poc/`.
-4. Export and run on iOS from a Mac before committing to this engine.
+4. Install the TestFlight build on a real iPhone and iPad, with and without Good Family.

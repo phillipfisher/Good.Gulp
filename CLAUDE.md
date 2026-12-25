@@ -32,7 +32,9 @@ Good.Games, Good.Frame and Good.Family are read-only from here. List changes the
 - **Tests** never touch the real family store. Use temporary folders.
 - **Originality:** no copied look, stages, sounds or artwork; no paid or downloaded art. Preserve LICENSE and keep THIRD_PARTY_NOTICES.md current.
 - **Gameplay** (physics, steering, three trays) was tuned with the owner. Do not change its feel as a side effect.
-- Out of scope unless asked: multiplayer, level editor, release automation, store submission, production signing.
+- **Permanent:** app ID `com.phillipfisher.goodgulp`, game ID `good-gulp`. Never change them.
+- **Icon:** the owner chose the Good.Games Good Gulp icon; see `assets/brand`. Do not alter it.
+- Out of scope unless asked: multiplayer, level editor, public store release, changes to signing.
 
 ## Structure
 
@@ -43,5 +45,7 @@ Good.Games, Good.Frame and Good.Family are read-only from here. List changes the
 - Keep components small and clear; no unnecessary packages or frameworks.
 
 ## Before you finish
+
+Commit to `main` and push; no pull requests. When the game changed and the checks pass, offer to start the iOS TestFlight action. The three Apple actions follow Good.Games `docs/APPLE-WORKFLOWS.md`: change only the adapters in `.github/scripts/good-games`, and update the pinned commit on purpose. Never apply store metadata or upload pictures without the owner's OK.
 
 Run the rules tests and all six self-test parts, on exported Windows and Linux builds when they changed. Look at screenshots after UI changes, in light, dark, large text and landscape. Never claim a device or export passed when it was not run. Update README results honestly. Never commit build output, `android/`, keys or credentials.
