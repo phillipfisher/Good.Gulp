@@ -34,6 +34,8 @@ if data["UUID"] != os.environ["PROFILE_UUID"]:
     raise SystemExit("IPA embedded an unexpected provisioning profile.")
 if not any((app / "Frameworks").glob("GoodGulp*.framework/GoodGulp*")):
     raise SystemExit("The IPA lacks the compiled C# code.")
+if not (app / "PrivacyInfo.xcprivacy").is_file():
+    raise SystemExit("The IPA lacks the privacy manifest.")
 entitlements = plistlib.loads(subprocess.check_output(["codesign", "-d", "--entitlements", "-", "--xml", str(app)]))
 if os.environ["APP_GROUP_ID"] not in entitlements.get("com.apple.security.application-groups", []):
     raise SystemExit("The signed app lacks the App Group, so it could not see the family.")

@@ -14,7 +14,7 @@ namespace GoodGulp;
 
 /// <summary>
 /// In-engine check that plays the real scene with synthetic input events (debug builds only).
-/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play|stack|explore|family] [--shots=DIR]
+/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play|stack|explore|family|store] [--shots=DIR] [--no-3d]
 /// The parts are independent, so headless runs of them can go in parallel.
 /// </summary>
 public partial class SelfTest : Node
@@ -55,11 +55,18 @@ public partial class SelfTest : Node
         GetWindow().MousePassthrough = true;
         _game.Pointer.IgnoresFocus = _app.IgnoresFocus = true;
         // An iPhone simulator without a graphics card needs over a minute for each 3D frame.
-        GetViewport().Disable3D = OS.GetCmdlineUserArgs().Contains("--no-3d");
+        GetViewport().Disable3D = _part == "store" || OS.GetCmdlineUserArgs().Contains("--no-3d");
         try
         {
             await Until(() => Named("switch") is not null, "a new player starts on the main menu", 20);
             await Frames(5);
+#if DEBUG
+            if (_part == "store")
+            {
+                await StoreTour();
+                return;
+            }
+#endif
             await Shot("menu");
             if (_part is "" or "family")
                 await FamilyChecks();
@@ -83,10 +90,13 @@ public partial class SelfTest : Node
         {
             Check(false, e.ToString());
         }
-        await _app.Client.DisposeAsync();
-        System.IO.Directory.Delete(_folder, true);
-        GD.Print(_failures == 0 ? "SELF-TEST PASSED" : $"SELF-TEST FAILED ({_failures})");
-        GetTree().Quit(_failures == 0 ? 0 : 1);
+        finally
+        {
+            await _app.Client.DisposeAsync();
+            System.IO.Directory.Delete(_folder, true);
+            GD.Print(_failures == 0 ? "SELF-TEST PASSED" : $"SELF-TEST FAILED ({_failures})");
+            GetTree().Quit(_failures == 0 ? 0 : 1);
+        }
     }
 
     // Drives the real client, screens and saves with a throwaway shared family.
@@ -260,6 +270,8 @@ public partial class SelfTest : Node
     // Real time, because the client does not follow the engine's clock.
     private async Task Until(Func<bool> done, string what, double seconds = 5)
     {
+        if (OS.HasFeature("mobile"))
+            seconds *= 10; // simulators and emulators are slow
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (!done() && clock.Elapsed.TotalSeconds < seconds)
             await Frames(1);

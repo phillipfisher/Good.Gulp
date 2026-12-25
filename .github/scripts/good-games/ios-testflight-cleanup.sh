@@ -9,4 +9,4 @@ if [[ -f "$dir/profile-uuid.txt" ]]; then
   fi
 fi
 security delete-keychain "$dir/signing.keychain-db" 2>/dev/null || true
-rm -rf "$dir" "$RUNNER_TEMP/goodgulp-ipa-check"
+rm -rf "$dir" "$RUNNER_TEMP/goodgulp-ipa-check" "$RUNNER_TEMP/good-gulp.env"

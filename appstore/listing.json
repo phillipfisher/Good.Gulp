@@ -1,0 +1,20 @@
+{
+  "appId": "0",
+  "bundleId": "com.phillipfisher.goodgulp",
+  "platform": "IOS",
+  "version": "0.2.0",
+  "locale": "en-US",
+  "copyright": "2026 Phillip Fisher",
+  "versionMetadata": {
+    "promotionalText": "Guide a hungry hole, swallow toys, topple towers and explore a big map. Completely free: no ads, no subscriptions, no in-app purchases.",
+    "description": "Guide a hungry little hole around a tray of toys. Swallow what fits, grow, and come back for the bigger pieces.\n\nTHREE TRAYS\n• Toy Tray: beads, blocks and spools to tidy away.\n• Towers: go straight under a stack to swallow it whole, or clip its edge and watch it topple.\n• Big Map: explore nine places, from a pine wood to a castle, and grow until you can swallow the castle too.\n\nCOMPLETELY FREE\n• No advertisements\n• No in-app purchases\n• No subscriptions\n• No accounts\n\nPLAY YOUR WAY\n• One finger is enough.\n• Unfinished rounds are saved, so you can stop at any time.\n• Light and dark themes, larger text, reduced motion, sound and haptics settings.\n• No internet connection needed.\n\nFOR THE WHOLE FAMILY\nEach player has their own saved rounds, best times, achievements and avatar frames. With the free Good Family app, parents can set profile PINs and daily playtime.\n\nYOUR PRIVACY\nEverything stays on your device. There are no trackers or analytics.\n\nGood games. No ads. No strings attached.",
+    "keywords": "hole,swallow,grow,toys,towers,blocks,collect,relaxing,casual,offline,kids,family,3d,explore,tidy",
+    "supportUrl": "https://phillipfisher.github.io/Good.Games.Website/support/",
+    "marketingUrl": "https://phillipfisher.github.io/Good.Games.Website/games/good-gulp/"
+  },
+  "appMetadata": {
+    "privacyPolicyUrl": "https://phillipfisher.github.io/Good.Games.Website/privacy/#good-gulp",
+    "name": "Good Gulp",
+    "subtitle": "Swallow toys and grow bigger"
+  }
+}
