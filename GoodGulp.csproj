@@ -15,6 +15,8 @@
   <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('ios'))">
     <!-- Trimming warnings come from .NET MAUI, which Good.Frame brings along and the game never runs. -->
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- .NET 11 names it libGoodGulp.dylib; Godot 4.8 looks for GoodGulp.dylib. -->
+    <UseNativeLibPrefix>false</UseNativeLibPrefix>
   </PropertyGroup>
   <Target Name="LinkSqliteOnIos" AfterTargets="ResolvePackageAssets" Condition="$(RuntimeIdentifier.StartsWith('ios'))">
     <ItemGroup>

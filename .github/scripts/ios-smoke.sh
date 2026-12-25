@@ -41,12 +41,12 @@ launch() { # log name, seconds, text to wait for, arguments
   done
 }
 step "normal start"
-launch start 180 'Family: Playing, Shared'
+launch start 180 'Family: Playing, Shared' --accessibility disabled
 sleep 4
 limit 60 xcrun simctl io "$sim" screenshot "$out/menu.png"
 container=$(limit 60 xcrun simctl get_app_container "$sim" "$id" "$group")
 find "$container" -name family.db | grep . || { echo "::error::No shared store in the App Group"; exit 1; }
 step "family self-test"
-launch family 240 'SELF-TEST (PASSED|FAILED)' -- --self-test=family
+launch family 240 'SELF-TEST (PASSED|FAILED)' --accessibility disabled -- --self-test=family
 grep -E 'PASS|FAIL' "$out/family.txt"
 grep -q 'SELF-TEST PASSED' "$out/family.txt"

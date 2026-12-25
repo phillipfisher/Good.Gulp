@@ -55,10 +55,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/ios-preset.py application/export_project_only=true
-          "$GODOT" --headless --path . --import
-          mkdir -p build/simulator
-          "$GODOT" --headless --path . --export-debug iOS build/simulator/GoodGulp.ipa
-          ls build/simulator
+          bash .github/scripts/ios-export.sh debug build/simulator/GoodGulp.ipa
+          bash .github/scripts/ios-accesskit-stub.sh build/simulator build/accesskit-stub.o
       - name: Build for the simulator
         shell: bash
         run: |
@@ -66,6 +64,7 @@ jobs:
           xcodebuild -project build/simulator/GoodGulp.xcodeproj -scheme GoodGulp -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/derived \
             ARCHS=x86_64 CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE= PROVISIONING_PROFILE_SPECIFIER= DEVELOPMENT_TEAM= \
+            OTHER_LDFLAGS="\$(inherited) $PWD/build/accesskit-stub.o" \
             -quiet build 2>&1 | grep -v 'ld: warning: ignoring file' | tail -60
       - name: Start, photograph and test
         run: bash .github/scripts/ios-smoke.sh "$(find build/derived/Build/Products -maxdepth 2 -name '*.app' | head -1)"
@@ -104,9 +103,7 @@ jobs:
             "application/version=$APP_BUILD_NUMBER" \
             "application/code_sign_identity_release=$SIGNING_IDENTITY" \
             "application/provisioning_profile_uuid_release=$PROFILE_UUID"
-          "$GODOT" --headless --path . --import
-          mkdir -p build/ios
-          "$GODOT" --headless --path . --export-release iOS build/ios/GoodGulp.ipa
+          bash .github/scripts/ios-export.sh release build/ios/GoodGulp.ipa
           python3 .github/scripts/ios-verify-ipa.py
       - name: Save signed IPA
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
