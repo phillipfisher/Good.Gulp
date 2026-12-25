@@ -1,5 +1,7 @@
 # Good Gulp | PoC 0.1 — Toy Tray
 
+> Kept for history. Since version 0.2.0 the game also has players, saves and menus; see [GOOD-GAMES.md](GOOD-GAMES.md).
+
 ## Question
 Is moving a growing hole around a small 3D board to swallow objects genuinely fun, satisfying and predictable on a phone? Prove that before investing in art, levels, menus or release infrastructure.
 

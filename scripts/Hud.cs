@@ -3,7 +3,7 @@ using Godot;
 
 namespace GoodGulp;
 
-/// <summary>Counter; Tray, Sound and Restart buttons, and the completion panel.</summary>
+/// <summary>Counter; Menu, Tray, Sound and Restart buttons, and the completion panel.</summary>
 public partial class Hud : CanvasLayer
 {
     private const float ButtonHeight = 64;
@@ -17,10 +17,12 @@ public partial class Hud : CanvasLayer
     private readonly Label _count = new();
     private readonly Label _time = new();
 
+    public event Action? MenuPressed;
     public event Action? RestartPressed;
     public event Action? NextTrayPressed;
     public event Action<bool>? SoundToggled;
 
+    public Button MenuButton { get; private set; } = null!;
     public Button RestartButton { get; private set; } = null!;
     public Button SoundButton { get; private set; } = null!;
     public Button TrayButton { get; private set; } = null!;
@@ -28,7 +30,10 @@ public partial class Hud : CanvasLayer
     public Button PlayAgainButton { get; private set; } = null!;
     public Guide Guide { get; private set; } = null!;
     public bool IsClearedShown => _panel.Visible;
-    public string CountText => _count.Text;
+    public string CountText => _count.AccessibilityName;
+
+    /// <summary>The window without notches and system bars.</summary>
+    public Rect2 Safe { get; private set; }
 
     /// <summary>Screen area left for the tray, inside safe areas and below the bar.</summary>
     public Rect2 PlayArea { get; private set; }
@@ -49,15 +54,18 @@ public partial class Hud : CanvasLayer
         SoundButton.ButtonPressed = true;
         SoundButton.Toggled += on =>
         {
-            SoundButton.Text = on ? "Sound" : "Muted";
+            ShowSound(on);
             SoundToggled?.Invoke(on);
         };
+        MenuButton = MakeButton("Menu", 80);
+        MenuButton.Pressed += () => MenuPressed?.Invoke();
         TrayButton = MakeButton("Tray 1", 84);
         TrayButton.Pressed += () => NextTrayPressed?.Invoke();
         RestartButton = MakeButton("Restart", 100);
         RestartButton.Pressed += () => RestartPressed?.Invoke();
         _bar.AddThemeConstantOverride("separation", 8);
         _bar.AddChild(_count);
+        _bar.AddChild(MenuButton);
         _bar.AddChild(TrayButton);
         _bar.AddChild(SoundButton);
         _bar.AddChild(RestartButton);
@@ -88,7 +96,17 @@ public partial class Hud : CanvasLayer
         _panel.GrowHorizontal = _panel.GrowVertical = Control.GrowDirection.Both;
     }
 
-    public void ShowCount(int collected, int total) => _count.Text = $"Collected {collected} / {total}";
+    public void ShowCount(int collected, int total)
+    {
+        _count.Text = $"{collected} / {total}";
+        _count.AccessibilityName = $"Collected {collected} / {total}";
+    }
+
+    public void ShowSound(bool on)
+    {
+        SoundButton.SetPressedNoSignal(on);
+        SoundButton.Text = on ? "Sound" : "Muted";
+    }
 
     public void ShowTray(int number) => TrayButton.Text = $"Tray {number}";
 
@@ -101,7 +119,7 @@ public partial class Hud : CanvasLayer
     public void HideCleared() => _panel.Visible = false;
 
     public bool IsOverControl(Vector2 position) =>
-        TrayButton.GetGlobalRect().HasPoint(position) || SoundButton.GetGlobalRect().HasPoint(position) ||
+        MenuButton.GetGlobalRect().HasPoint(position) || TrayButton.GetGlobalRect().HasPoint(position) || SoundButton.GetGlobalRect().HasPoint(position) ||
         RestartButton.GetGlobalRect().HasPoint(position) ||
         (_panel.Visible && _panel.GetGlobalRect().HasPoint(position));
 
@@ -113,7 +131,7 @@ public partial class Hud : CanvasLayer
         if (window.ContentScaleSize != wanted)
             window.ContentScaleSize = wanted;
 
-        var safe = SafeRect(window);
+        var safe = Safe = SafeRect(window);
         _bar.Position = safe.Position + Vector2.One * Padding;
         _bar.Size = new Vector2(safe.Size.X - 2 * Padding, ButtonHeight);
 

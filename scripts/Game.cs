@@ -1,21 +1,16 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using GoodGulp.Core;
+using GoodGulp.Players;
 using Vec2 = System.Numerics.Vector2;
 
 namespace GoodGulp;
 
-/// <summary>Wires input into the session and draws the session's state each frame.</summary>
+/// <summary>Wires input into the session and draws the session's state each frame. App decides when it runs, and for whom.</summary>
 public partial class Game : Node3D
 {
-    private static readonly string[] BoardPaths =
-    {
-        "res://assets/poc/toy-tray.json",
-        "res://assets/poc/stack-tray.json",
-        "res://assets/poc/explore-tray.json",
-    };
-
     private readonly List<ToyView> _toys = new();
     private readonly Dictionary<string, StandardMaterial3D> _paleMaterials = new();
     private TrayView _tray = null!;
@@ -29,6 +24,10 @@ public partial class Game : Node3D
     private const int LookInterval = 10; // frames
     private readonly HashSet<string> _found = new();
     private readonly HashSet<string> _fitting = new();
+    private const ulong HapticInterval = 120; // ms, so that a run of beads does not buzz
+    private bool _haptics;
+    private bool _reducedMotion;
+    private ulong _lastHaptic;
     private Vector2 _pull;
     private int _untilLook;
 
@@ -39,7 +38,7 @@ public partial class Game : Node3D
 
     public override void _Ready()
     {
-        _board = BoardData.Parse(FileAccess.GetFileAsString(BoardPaths[0]));
+        _board = BoardData.Parse(FileAccess.GetFileAsString(Trays.All[0].Path));
         Color Palette(string name) => Color.FromHtml(_board.Palette[name]);
 
         Camera = GetNode<TrayCamera>("Camera");
@@ -55,14 +54,78 @@ public partial class Game : Node3D
         Pointer.Released += OnReleased;
         Pointer.IsBlocked = Hud.IsOverControl;
         Hud.RestartPressed += Restart;
-        Hud.SoundToggled += on => _plops.Enabled = on;
-        Hud.NextTrayPressed += () => LoadBoard((_boardIndex + 1) % BoardPaths.Length);
+        Hud.NextTrayPressed += () => OpenTray(Trays.All[(_boardIndex + 1) % Trays.All.Count].Id);
 
         LoadBoard(0);
         GetViewport().SizeChanged += FitView;
+    }
 
-        if (OS.IsDebugBuild())
-            SelfTest.StartIfRequested(this);
+    /// <summary>A tray was cleared, in this many seconds.</summary>
+    public event Action<string, float>? TrayCleared;
+    public event Action? AllPlacesFound;
+
+    /// <summary>The unfinished rounds of the current player.</summary>
+    public SortedDictionary<string, SavedRound> Rounds { get; private set; } = new();
+
+    public string Tray => Trays.All[_boardIndex].Id;
+
+    /// <summary>Stops the clock, input and sound, for menus and while the app is in the background.</summary>
+    public void SetRunning(bool running)
+    {
+        Pointer.Cancel();
+        ProcessMode = running ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+        Hud.Visible = running;
+    }
+
+    public void Apply(PlayerSettings settings, bool reducedMotion, bool dark)
+    {
+        _plops.Enabled = settings.Sound;
+        Hud.ShowSound(settings.Sound);
+        _haptics = settings.Haptics;
+        _reducedMotion = Hud.Guide.ReducedMotion = reducedMotion;
+        GetNode<WorldEnvironment>("Environment").Environment.BackgroundColor =
+            dark ? new Color(UiPalette.Dark.Background) : Color.FromHtml(_board.Palette["background"]);
+    }
+
+    /// <summary>Replaces everything on the board with one player's rounds.</summary>
+    public void Load(PlayerSave save)
+    {
+        Rounds = new(save.Rounds);
+        Open(save.Tray);
+    }
+
+    public PlayerSave Capture(PlayerSave save)
+    {
+        KeepRound();
+        return save with { Tray = Tray, Rounds = new(Rounds) };
+    }
+
+    /// <summary>Shows a tray and continues its unfinished round, if there is one.</summary>
+    public void OpenTray(string id)
+    {
+        KeepRound();
+        Open(id);
+    }
+
+    private void Open(string id)
+    {
+        LoadBoard(Trays.IndexOf(id));
+        if (!Rounds.TryGetValue(id, out var round) || !Session.Restore(round.Toys))
+            return;
+        _found.UnionWith(round.PlacesFound);
+        foreach (var toy in Session.Toys)
+            if (Rules.Fits(Session.Radius, toy.Placement.Type.FitRadius))
+                _fitting.Add(toy.Placement.Type.Id);
+        ShowCount();
+        FitView();
+    }
+
+    private void KeepRound()
+    {
+        if (Session.Capture() is { } round)
+            Rounds[Tray] = new SavedRound(round, [.. _found]);
+        else
+            Rounds.Remove(Tray);
     }
 
     public override void _Process(double delta)
@@ -74,7 +137,7 @@ public partial class Game : Node3D
 
         if (_board.Follow is null)
             return;
-        Camera.Follow(Hud.PlayArea, _board, Session.HolePosition, Session.Radius, (float)delta);
+        Camera.Follow(Hud.PlayArea, _board, Session.HolePosition, Session.Radius, _reducedMotion ? 0 : (float)delta);
         if (--_untilLook <= 0)
             LookAround();
     }
@@ -85,7 +148,11 @@ public partial class Game : Node3D
         _untilLook = LookInterval;
         foreach (var mat in _board.Mats)
             if (Vec2.Distance(mat.Center, Session.HolePosition) < mat.Radius && _found.Add(mat.Name))
+            {
                 Hud.Guide.Say($"{mat.Name}: {_found.Count} of {_board.Mats.Count} places");
+                if (_found.Count == _board.Mats.Count)
+                    AllPlacesFound?.Invoke();
+            }
 
         ToyModel? nearest = null;
         var seen = false;
@@ -109,11 +176,15 @@ public partial class Game : Node3D
     private void LoadBoard(int index)
     {
         _boardIndex = index;
-        _board = BoardData.Parse(FileAccess.GetFileAsString(BoardPaths[index]));
+        _board = BoardData.Parse(FileAccess.GetFileAsString(Trays.All[index].Path));
         Session = new GulpSession(_board);
-        Session.ToySwallowed += toy => _plops.Play(toy.Placement.Type.Weight);
+        Session.ToySwallowed += OnSwallowed;
         Session.ToyCollected += _ => ShowCount();
-        Session.Cleared += () => Hud.ShowCleared(Session.Elapsed);
+        Session.Cleared += () =>
+        {
+            Hud.ShowCleared(Session.Elapsed);
+            TrayCleared?.Invoke(Tray, Session.Elapsed);
+        };
 
         var container = GetNode<Node3D>("Toys");
         _toys.Clear();
@@ -134,6 +205,16 @@ public partial class Game : Node3D
         _tray.Build(_board);
         Hud.ShowTray(index + 1);
         Restart();
+    }
+
+    private void OnSwallowed(ToyModel toy)
+    {
+        _plops.Play(toy.Placement.Type.Weight);
+        var now = Time.GetTicksMsec();
+        if (!_haptics || !OS.HasFeature("mobile") || now - _lastHaptic < HapticInterval)
+            return;
+        _lastHaptic = now;
+        Input.VibrateHandheld(toy.Placement.Type.Weight > 1 ? 25 : 12);
     }
 
     // Alternate layers are paler, so a stack reads as separate toys. One shared material per type.

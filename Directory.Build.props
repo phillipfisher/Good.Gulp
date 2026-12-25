@@ -1,0 +1,7 @@
+<Project>
+  <!-- Exact versions, shared by the game and its tests. -->
+  <PropertyGroup>
+    <GoodFrameVersion>[0.1.0-preview.1]</GoodFrameVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

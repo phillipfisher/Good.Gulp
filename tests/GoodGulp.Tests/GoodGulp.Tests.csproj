@@ -1,12 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../scripts/Core/*.cs" LinkBase="Core" />
+    <Compile Include="../../scripts/Players/*.cs" LinkBase="Players" />
+    <PackageReference Include="Good.Frame" Version="$(GoodFrameVersion)" />
+    <None Include="../../addons/good_family/FamilyExportPlugin.cs;../../project.godot;../../packages/Good.Family.Client*.nupkg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../assets/poc/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

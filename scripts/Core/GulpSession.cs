@@ -40,6 +40,12 @@ public sealed class ToyModel
     public float Progress { get; internal set; }
 }
 
+/// <summary>A toy that is still on the board, wherever it has been pushed or knocked to.</summary>
+public sealed record ToySnapshot(string Id, float X, float Y, float Elevation, float Lean, float LeanX, float LeanY, bool Loose);
+
+/// <summary>An unfinished round. Toys that are not listed have been collected.</summary>
+public sealed record RoundSnapshot(float HoleX, float HoleY, float Elapsed, IReadOnlyList<ToySnapshot> Toys);
+
 /// <summary>The part of a stack above its bottom toy, leaning over as one piece before it breaks up.</summary>
 internal sealed class FallingTower
 {
@@ -140,6 +146,63 @@ public sealed class GulpSession
             if (!toy.IsOnFloor)
                 toy.Support = FindSupport(toy);
     }
+
+    /// <summary>The round so far, or null when there is nothing worth keeping.</summary>
+    public RoundSnapshot? Capture()
+    {
+        if (!Started || IsCleared)
+            return null;
+        var left = new List<ToySnapshot>();
+        foreach (var toy in _toys)
+            if (toy.State != ToyState.Collected) // one being swallowed is simply swallowed again
+                left.Add(new ToySnapshot(toy.Placement.Id, toy.Position.X, toy.Position.Y, toy.Elevation, toy.Lean,
+                    toy.LeanDirection.X, toy.LeanDirection.Y, toy.Loose || toy.InFallingTower));
+        return new RoundSnapshot(HolePosition.X, HolePosition.Y, Elapsed, left);
+    }
+
+    /// <summary>Continues a captured round. False, with a fresh round, if it does not match this board.</summary>
+    public bool Restore(RoundSnapshot round)
+    {
+        Restart();
+        var left = new Dictionary<string, ToySnapshot>();
+        foreach (var t in round.Toys)
+            if (!IsSane(t.X, _board.Width) || !IsSane(t.Y, _board.Depth) || !IsSane(t.Elevation, 100) || t.Elevation < 0 ||
+                !IsSane(t.Lean, 1000) || !IsSane(t.LeanX, 4) || !IsSane(t.LeanY, 4) || !left.TryAdd(t.Id, t))
+                return false;
+        var known = 0;
+        foreach (var toy in _toys)
+            known += left.ContainsKey(toy.Placement.Id) ? 1 : 0;
+        if (known == 0 || known != left.Count || !IsSane(round.HoleX, _board.Width) || !IsSane(round.HoleY, _board.Depth) ||
+            !float.IsFinite(round.Elapsed) || round.Elapsed < 0)
+            return false;
+
+        foreach (var toy in _toys)
+        {
+            toy.Support = null;
+            if (!left.TryGetValue(toy.Placement.Id, out var saved))
+            {
+                toy.State = ToyState.Collected;
+                CollectedCount++;
+                _weight += toy.Placement.Type.Weight;
+                continue;
+            }
+            toy.Position = new Vector2(saved.X, saved.Y);
+            toy.Elevation = saved.Elevation;
+            toy.Lean = saved.Lean;
+            toy.LeanDirection = new Vector2(saved.LeanX, saved.LeanY);
+            toy.Loose = saved.Loose;
+        }
+        foreach (var toy in _toys)
+            if (toy.State == ToyState.Idle && !toy.IsOnFloor)
+                toy.Support = FindSupport(toy);
+        Radius = TargetRadius;
+        HolePosition = _target = Clamp(new Vector2(round.HoleX, round.HoleY));
+        Elapsed = round.Elapsed;
+        Started = true;
+        return true;
+    }
+
+    private static bool IsSane(float value, float size) => float.IsFinite(value) && MathF.Abs(value) <= size / 2;
 
     /// <summary>Moves the target by a relative ground-plane drag.</summary>
     public void Drag(Vector2 delta)

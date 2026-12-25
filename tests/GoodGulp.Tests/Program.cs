@@ -392,6 +392,8 @@ Test("explore map always clears after 40 clumsy, random starts", () =>
         Clear(s, 12, $"seed {seed}");
     }));
 
+FamilyTests.Run(Test, board, stacks, explore);
+
 Console.WriteLine(failures == 0 ? "All tests passed." : $"{failures} test(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

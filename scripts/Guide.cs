@@ -33,6 +33,7 @@ public partial class Guide : Control
     }
 
     public string MessageText => _message.Text;
+    public bool ReducedMotion { get; set; }
     public bool IsArrowShown => _arrow is not null;
 
     /// <summary>Screen area that messages and the arrow stay inside.</summary>
@@ -78,7 +79,7 @@ public partial class Guide : Control
             _shown = MessageTime;
         }
         _shown = Mathf.Max(0, _shown - (float)delta);
-        var alpha = Mathf.Min(_shown, MessageTime - _shown) / FadeTime;
+        var alpha = ReducedMotion ? Mathf.Ceil(_shown) : Mathf.Min(_shown, MessageTime - _shown) / FadeTime;
         _message.Modulate = new Color(Colors.White, Mathf.Clamp(alpha, 0, 1));
         _message.Size = _message.GetMinimumSize();
         _message.Position = Area.Position + new Vector2((Area.Size.X - _message.Size.X) / 2, 8);

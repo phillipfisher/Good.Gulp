@@ -1,20 +1,47 @@
-# Good Gulp — Claude Code instructions
+# Good Gulp: Claude Code instructions
 
-Implement the playable proof of concept defined in [docs/POC.md](docs/POC.md). This is an experiment, not a production game. The owner delegates reversible design and implementation decisions to you. Do not ask for routine choices; use sensible defaults, record deviations, and only stop for genuinely blocking missing tools/credentials or irreversible actions.
+Good Gulp is a playable 3D collection game in C# on Godot 4 .NET, and a member of the Good Games family. Read [README.md](README.md) and [docs/GOOD-GAMES.md](docs/GOOD-GAMES.md) before changing anything. [docs/POC.md](docs/POC.md) is the original proof-of-concept brief, kept for history; where it differs, this file and the owner's current instructions win.
 
-## Non-negotiable
-- All gameplay code in C#, using Godot 4 .NET (stable, not preview); pin exact working editor, matching export templates and .NET SDK versions in README and project files.
-- Target Windows, macOS, Linux, Android, iOS. Desktop first, then prove Android/iOS export feasibility early. No browser requirement. Do not substitute a non-C# game engine or GDScript.
-- Offline, family-friendly, no ads, purchases, telemetry, accounts, analytics, native plugins or backend.
-- Original visual design, code and assets. Do not reproduce any existing game's look, UI, stages, sounds or artwork.
-- Preserve the existing LICENSE; include applicable engine/dependency notices. No paid or downloaded art packs.
-- Keep the prototype tiny; do not implement a production architecture, release automation, multiplayer, save system, monetization, level editor or store submission.
+## Good Games reference
 
-## Execution
-1. Inspect toolchain and repository; create a working branch. Read docs/POC.md and assets/poc/README.md. Use actual supplied scene assets and board data.
-2. Create a Godot .NET project at repository root. Use Compatibility renderer, C# code with small clear components, ordinary Godot nodes and signals; no unnecessary packages or abstract frameworks. Append Godot cache and local export credential ignores without removing existing ignores.
-3. Build the playable loop; tune responsiveness and collection feel before adding polish. Use self-generated simple sounds, optionally disable audio and haptics (haptics optional and only if supported).
-4. Add deterministic automated checks as specified; run builds, engine smoke checks and hands-on verification when available. Document exact commands/results. Never claim a device or export test passed when unavailable.
-5. Commit source and assets (not editor cache, build output, signing keys or credentials). Update README with setup, controls, build/export instructions, known limitations and exact status by platform. Provide an honest PoC verdict and prioritized next steps. Stop once the acceptance checklist passes or blockers are documented; no app store publishing.
+Read https://github.com/phillipfisher/Good.Games/blob/main/CLAUDE.md and AGENTS.md. Pin the exact reference commit at task start and use its VERSION and pertinent docs. Treat Good.Games as read-only; report needed changes to Phillip. Follow this repository's local requirements and real Good.Frame/Good.Family contracts. Preserve approved branding; candidate assets are not approval to ship. Keep games completely free, ad-free, family-friendly, offline-first and cross-platform as practical. Report actual tests and platform gaps; never publish without direct authorization.
 
-Suggested initial prompt: "Read CLAUDE.md and docs/POC.md and implement the complete playable PoC. Make routine decisions yourself. Build and test it; document real results and any blockers. Do not expand the scope."
+Record the commits you used in docs/GOOD-GAMES.md.
+
+## Who decides what
+
+| Subject | Decided in |
+| --- | --- |
+| Brand, UI, accessibility, privacy, release standards | Good.Games |
+| Permanent game ID (`good-gulp`), frames, player folders | Good.Frame |
+| Players, PINs, limits, access, shared storage | Good.Family |
+| Gameplay, trays, saves, achievements, look | This repository |
+
+Good.Games, Good.Frame and Good.Family are read-only from here. List changes they need in docs/GOOD-GAMES.md.
+
+## Rules that must hold
+
+- **Engine:** all code in C# on stable Godot 4 .NET. No GDScript, no other engine, no rewrite in MAUI or SkiaSharp. Exact versions are pinned in `global.json`, `GoodGulp.csproj` and `Directory.Build.props`; change them together with the README.
+- **Family rules:** the real `FamilyClient` decides who may play and for how long. Never reimplement its policy, open the family database yourself, or add a way around it. Play only while its state is `Playing`. If Good Family is installed but unreachable, stop; only "not installed" means standalone.
+- **No profile administration** here. Link to Good Family instead.
+- **Development switches** (`--data`, `--family-store`, `--self-test`) must stay limited to debug builds.
+- **Packages:** `packages/` holds exact upstream builds. Never edit or rebuild them here. After an update, record version, commit and SHA-256 in docs/GOOD-GAMES.md.
+- **Saves:** one per player, by profile GUID. Changes to `PlayerSave` must still read older saves. Never silently replace a damaged or newer save.
+- **Achievements** unlock frames but never equip them.
+- **Privacy:** offline; no ads, purchases, telemetry, accounts or backend. Never log PINs, names, profile IDs or photos. Keep PRIVACY.md true.
+- **Tests** never touch the real family store. Use temporary folders.
+- **Originality:** no copied look, stages, sounds or artwork; no paid or downloaded art. Preserve LICENSE and keep THIRD_PARTY_NOTICES.md current.
+- **Gameplay** (physics, steering, three trays) was tuned with the owner. Do not change its feel as a side effect.
+- Out of scope unless asked: multiplayer, level editor, release automation, store submission, production signing.
+
+## Structure
+
+- `scripts/Core`: game rules, no engine types.
+- `scripts/Players`: saves, achievements, session host, strings and colors, no engine types.
+- `scripts/Family`: the thin Godot side of Good Family: locators, dispatcher, picker and PIN screens.
+- `scripts/App.cs`: decides what is on screen, and handles app lifecycle. `scripts/Menus.cs`: menus.
+- Keep components small and clear; no unnecessary packages or frameworks.
+
+## Before you finish
+
+Run the rules tests and all six self-test parts, on exported Windows and Linux builds when they changed. Look at screenshots after UI changes, in light, dark, large text and landscape. Never claim a device or export passed when it was not run. Update README results honestly. Never commit build output, `android/`, keys or credentials.

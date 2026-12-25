@@ -2,14 +2,19 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using Good.Family.Client;
+using Good.Family.Core;
+using Good.Family.Storage;
 using GoodGulp.Core;
+using GoodGulp.Family;
+using GoodGulp.Players;
 using Vec2 = System.Numerics.Vector2;
 
 namespace GoodGulp;
 
 /// <summary>
 /// In-engine check that plays the real scene with synthetic input events (debug builds only).
-/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play|stack|explore] [--shots=DIR]
+/// Run: godot --headless --fixed-fps 60 --path . -- --self-test[=input|layout|play|stack|explore|family] [--shots=DIR]
 /// The parts are independent, so headless runs of them can go in parallel.
 /// </summary>
 public partial class SelfTest : Node
@@ -22,27 +27,44 @@ public partial class SelfTest : Node
     private GulpSession Session => _game.Session;
     private Vector2 Center => _game.Hud.PlayArea.GetCenter();
 
-    public static void StartIfRequested(Game game)
+    private static readonly string? Request = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.Split('=')[0] == "--self-test");
+    private static string _folder = "";
+    private App _app = null!;
+
+    public SelfTest() { }
+
+    public SelfTest(App app)
     {
-        var args = OS.GetCmdlineUserArgs();
-        var test = args.FirstOrDefault(a => a.Split('=')[0] == "--self-test");
-        if (test is null)
-            return;
-        var part = test.Contains('=') ? test.Split('=')[1] : "";
-        var shots = args.FirstOrDefault(a => a.StartsWith("--shots="))?["--shots=".Length..];
-        game.AddChild(new SelfTest { _game = game, _shots = shots, _part = part });
+        (_app, _game) = (app, app.Game);
+        _part = Request!.Contains('=') ? Request.Split('=')[1] : "";
+        _shots = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--shots="))?["--shots=".Length..];
+    }
+
+    public static bool IsRequested => Request is not null;
+
+    /// <summary>Throwaway folders for saves and the family, so that a test never touches real ones.</summary>
+    public static (string Data, string Family) Prepare()
+    {
+        _folder = System.IO.Directory.CreateTempSubdirectory("goodgulp-selftest-").FullName;
+        return (System.IO.Path.Combine(_folder, "data"), System.IO.Path.Combine(_folder, "family"));
     }
 
     public override async void _Ready()
     {
         // Real mouse movement or a window opening elsewhere must not interrupt the synthetic input.
         GetWindow().MousePassthrough = true;
-        _game.Pointer.IgnoresFocus = true;
+        _game.Pointer.IgnoresFocus = _app.IgnoresFocus = true;
         try
         {
+            await Until(() => Named("switch") is not null, "a new player starts on the main menu", 20);
+            await Frames(5);
+            await Shot("menu");
+            if (_part is "" or "family")
+                await FamilyChecks();
+            _app.PlayTray(Trays.All[0].Id);
             await Frames(5);
             await Shot("start");
-            if (_part is not ("" or "input" or "layout" or "play" or "stack" or "explore"))
+            if (_part is not ("" or "input" or "layout" or "play" or "stack" or "explore" or "family"))
                 Check(false, $"unknown part '{_part}'");
             if (_part is "" or "input")
                 await PointerChecks();
@@ -59,8 +81,187 @@ public partial class SelfTest : Node
         {
             Check(false, e.ToString());
         }
+        await _app.Client.DisposeAsync();
+        System.IO.Directory.Delete(_folder, true);
         GD.Print(_failures == 0 ? "SELF-TEST PASSED" : $"SELF-TEST FAILED ({_failures})");
         GetTree().Quit(_failures == 0 ? 0 : 1);
+    }
+
+    // Drives the real client, screens and saves with a throwaway shared family.
+    private async Task FamilyChecks()
+    {
+        var admin = new SqliteFamilyStore(System.IO.Path.Combine(_folder, "family", SqliteFamilyStore.FileName));
+        async Task Edit(Guid id, Func<ProfileEdit, ProfileEdit> change)
+        {
+            var p = (await admin.GetOverviewAsync()).Profiles.Single(x => x.Id == id);
+            await admin.UpdateProfileAsync(id, change(new ProfileEdit(p.Name, p.Avatar.Kind, p.Avatar.AssetId, p.Pin, p.AutoLock, p.Combined, p.Games)), p.Revision);
+        }
+        var first = _app.Client.CurrentProfile!.Id;
+        var ada = await admin.CreateProfileAsync(ProfileEdit.CreateNew("Ada") with { AvatarAssetId = "owl", Pin = "4821" });
+        var ben = await admin.CreateProfileAsync(ProfileEdit.CreateNew("Ben") with { AvatarAssetId = "robot" });
+        var cleo = await admin.CreateProfileAsync(ProfileEdit.CreateNew("Cleo") with { AvatarAssetId = "whale", Combined = new WeeklyAllowance(TimeSpan.Zero, TimeSpan.Zero) });
+        await admin.CreateProfileAsync(ProfileEdit.CreateNew("Dan") with
+        {
+            AvatarAssetId = "tulip", Games = new System.Collections.Generic.Dictionary<string, GamePolicy> { [App.GameId] = new(true, WeeklyAllowance.Unlimited) },
+        });
+        await admin.SetFamilyPinAsync("1357");
+
+        // An unfinished round survives the menu and another player.
+        _app.PlayTray(Trays.All[0].Id);
+        await MouseSwipe(new Vector2(0, -120));
+        await Frames(60);
+        var (hole, count) = (Session.HolePosition, Session.CollectedCount);
+        await Tap(_game.Hud.MenuButton);
+        Check(_app.Screen is not null && !_game.Hud.Visible && _game.ProcessMode == ProcessModeEnum.Disabled, "Menu pauses the tray");
+        await PressNamed("settings");
+        await PressNamed("sound");
+        Check(!_app.Save.Settings.Sound, "sound can be turned off");
+        await Shot("settings");
+        await PressNamed("large");
+        await PressNamed("theme");
+        await PressNamed("theme");
+        Check(_app.Save.Settings is { LargeText: true, Appearance: Appearance.Dark }, "settings page changes the look");
+        await Shot("settings-dark-large");
+        await PressNamed("large");
+        await PressNamed("theme");
+        await PressText(Strings.Back);
+        await Press(_app.Screen!.Body.GetNode<Button>("switch"));
+        await Until(() => Named($"player-{ada:N}") is not null, "Switch player shows the picker");
+        await Frames(3);
+        await Shot("picker");
+        Check(Named($"player-{cleo:N}")!.Disabled && _app.Screen.Body.FindChildren("player-*", "Button", true, false).Count(b => ((Button)b).Disabled) == 2,
+            "blocked and exhausted players are visible but cannot be chosen");
+
+        // Profile PIN.
+        await PressNamed($"player-{ada:N}");
+        await Until(() => Pin() is not null, "a protected player needs a PIN");
+        await Shot("pin");
+        await EnterPin("1357");
+        await Until(() => Buttons().Any(b => b.Text == _app.FamilyText.Continue && b.Disabled), "the Family PIN does not open a profile");
+        Check(_app.Client.State == FamilyClientState.SelectingProfile, "nobody plays after a wrong PIN");
+        await Shot("pin-wrong");
+        await Until(() => Buttons().Any(b => b.Text == _app.FamilyText.Continue && !b.Disabled), "the PIN can be tried again after the wait", 7);
+        await EnterPin("4821");
+        await Until(() => _app.Client.CurrentProfile?.Id == ada && Named("switch") is not null, "the right PIN starts the player");
+        Check(_app.Save.Settings.Sound && _app.Save.Rounds.Count == 0, "the second player has their own save and settings");
+
+        // Achievements and frames belong to one player.
+        _app.PlayTray(Trays.All[0].Id);
+        await PlayRound(0);
+        await Tap(_game.Hud.MenuButton);
+        await Shot("reward");
+        Check(_app.Save.Achievements.SequenceEqual(["toy-tray"]) && _app.Save.EquippedFrame is null, "clearing a tray earns a frame without equipping it");
+        await PressText(_app.FrameText.Equip);
+        Check(_app.Save.EquippedFrame == "beads" && Named("switch") is not null, "the frame can be equipped");
+        await PressNamed("awards");
+        await Shot("awards");
+        await PressText(Strings.Back);
+        await Shot("menu-player");
+        await PressNamed("about");
+        await Shot("about");
+        await PressText(Strings.Back);
+
+        // The background: nothing runs, everything is saved, and a protected player locks.
+        await Edit(ada, p => p with { AutoLock = AutoLockDelay.Immediately });
+        await _app.Client.CheckpointAsync();
+        _app.PlayTray(Trays.All[0].Id);
+        await Frames(3);
+        _app.SetForeground(false);
+        Check(_game.ProcessMode == ProcessModeEnum.Disabled, "play stops in the background");
+        await Until(() => _app.Client.State == FamilyClientState.Locked, "a protected player locks in the background");
+        _app.SetForeground(true);
+        await Until(() => Pin() is not null, "coming back asks for the PIN");
+        Check(!_game.Hud.Visible, "a locked game is not visible");
+        await PressText(_app.FamilyText.SwitchPlayer);
+
+        // Extra time needs the Family PIN.
+        await Until(() => Named($"add-time-{cleo:N}") is not null, "a player without time can ask for more");
+        await PressNamed($"add-time-{cleo:N}");
+        await Shot("extend");
+        await EnterPin("4821");
+        await Until(() => Buttons().Any(b => b.Text == _app.FamilyText.AddTime && b.Disabled), "a profile PIN does not add time");
+        Screen.KeyboardHeight = () => GetWindow().Size.Y / 2;
+        await Frames(6);
+        Check(Pin()!.GetGlobalRect().End.Y <= GetViewport().GetVisibleRect().Size.Y / 2, "the PIN stays above the on-screen keyboard");
+        await Shot("extend-keyboard");
+        Screen.KeyboardHeight = () => 0;
+        await Until(() => Buttons().Any(b => b.Text == _app.FamilyText.AddTime && !b.Disabled), "the Family PIN can be tried again", 7);
+        await Press(Buttons().First(b => b.Text == "+5 min"));
+        Pin()!.Edit(); // choosing an amount moved the focus
+        await EnterPin("1357");
+        await Until(() => Named($"player-{cleo:N}") is { Disabled: false }, "the Family PIN adds time");
+        await PressNamed($"player-{cleo:N}");
+        await Until(() => _app.Client.CurrentProfile?.Id == cleo && _app.IsWarningShown, "a session with five minutes left shows the notice");
+        _app.PlayTray(Trays.All[1].Id);
+        await Frames(5);
+        await Shot("warning");
+        Check(_app.IsWarningShown && !_game.Pointer.IsBlocked(Center), "the notice leaves the tray free");
+        await MouseSwipe(new Vector2(0, -60));
+        Check(Session.Started, "the notice does not pause the game");
+
+        // A parent turns the game off during play.
+        await Edit(cleo, p => p with { Games = new System.Collections.Generic.Dictionary<string, GamePolicy> { [App.GameId] = new(true, WeeklyAllowance.Unlimited) } });
+        await Until(() => _app.Client.State == FamilyClientState.SelectingProfile && Named($"player-{ben:N}") is not null, "blocking the game ends the session", 8);
+        Check(!_game.Hud.Visible && _game.ProcessMode == ProcessModeEnum.Disabled && !_app.IsWarningShown, "play stops when the session ends");
+        await Shot("blocked");
+
+        // Back to the first player, exactly where they were.
+        await PressNamed($"player-{first:N}");
+        await Until(() => _app.Client.CurrentProfile?.Id == first && Named("switch") is not null, "the first player can continue");
+        Check(!_app.Save.Settings.Sound && _app.HasRound(Trays.All[0].Id), "their settings and round are still there");
+        _app.PlayTray(Trays.All[0].Id);
+        await Frames(2);
+        Check(Vec2.Distance(hole, Session.HolePosition) < 0.01f && Session.CollectedCount == count && count > 0, $"the round continues with {count} toys collected");
+        foreach (var size in new Vector2I[] { new(360, 780), new(844, 390) })
+        {
+            GetWindow().Size = size;
+            await Frames(8);
+            _app.OpenMenu();
+            await Frames(3);
+            await Shot($"menu-{size.X}x{size.Y}");
+            var play = Buttons().First();
+            Check(play.GetGlobalRect().Size.Y * GetWindow().Size.Y / GetViewport().GetVisibleRect().Size.Y >= 42 &&
+                GetViewport().GetVisibleRect().Encloses(play.GetGlobalRect()), $"menu buttons are finger-sized at {size.X}x{size.Y}");
+        }
+        GetWindow().Size = new Vector2I(540, 960);
+        await Frames(8);
+        _app.PlayTray(Trays.All[0].Id);
+        await Restart();
+    }
+
+    private Button[] Buttons() => _app.Screen?.Body.FindChildren("*", "Button", true, false).Cast<Button>().ToArray() ?? [];
+    private Button? Named(string name) => _app.Screen?.Body.FindChild(name, true, false) as Button;
+    private LineEdit? Pin() => _app.Screen?.Body.FindChildren("*", "LineEdit", true, false).Cast<LineEdit>().FirstOrDefault();
+    private Task PressNamed(string name) => Press(Named(name) ?? throw new InvalidOperationException($"no button '{name}'"));
+    private Task PressText(string text) => Press(Buttons().First(b => b.Text == text));
+
+    private async Task Press(Button button)
+    {
+        button.GrabFocus(); // scrolls it into view
+        await Frames(3);
+        await Tap(button);
+        await Frames(3);
+    }
+
+    private async Task EnterPin(string pin)
+    {
+        // Real key presses, without touching the field first: it has to be ready for typing.
+        foreach (var key in pin.Select(digit => (Key)digit).Append(Key.Enter))
+            foreach (var pressed in new[] { true, false })
+            {
+                Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = key == Key.Enter ? 0 : (long)key, Pressed = pressed });
+                await Frames(1);
+            }
+        await Frames(3);
+    }
+
+    // Real time, because the client does not follow the engine's clock.
+    private async Task Until(Func<bool> done, string what, double seconds = 5)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!done() && clock.Elapsed.TotalSeconds < seconds)
+            await Frames(1);
+        Check(done(), what);
     }
 
     private async Task PointerChecks()

@@ -439,3 +439,7 @@ export_credentials.cfg
 *.aab
 *.ipa
 *.pck
+
+# Pinned Good Family and Good.Frame previews, until they are published (see docs/GOOD-GAMES.md)
+!/packages/
+!/packages/Good.*.nupkg
