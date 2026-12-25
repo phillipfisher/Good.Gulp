@@ -5,10 +5,14 @@
 `assets/iphone` and `assets/ipad` hold reviewed pictures from **Screenshot Maker**. Copy chosen files from its `store/` folder unchanged and add `assets/provenance.json`:
 
 ```json
-{ "version": "0.2.0", "sourceSha": "…", "reviewedRun": "https://github.com/phillipfisher/Good.Gulp/actions/runs/…", "sha256": { "iphone/1-big-map.png": "…" } }
+{ "version": "1.0", "sourceSha": "…", "reviewedRun": "https://github.com/phillipfisher/Good.Gulp/actions/runs/…", "sha256": { "iphone/1-big-map.png": "…" } }
 ```
 
 The action uploads only files listed there with the same checksum, and stops if the version already has other pictures.
+
+## Version
+
+App Store Connect has a draft for version 1.0; the game is still 0.2.0. Previews work, but the action refuses to apply anything until `config/version` in `project.godot` (and both presets) is 1.0.0. The owner decides when that is.
 
 ## Before the first public release
 

@@ -59,10 +59,19 @@ def validate(data):
     return data
 
 
-def check_version(data):
+def version_key(value):
+    parts = tuple(map(int, value.split(".")))
+    return parts + (0,) * (3 - len(parts))
+
+
+def check_version(data, apply=False):
+    """A preview may look ahead to the store's draft; changes need the version that the source really has."""
     source = re.search(r'^config/version="([^"]*)"', (ROOT / "project.godot").read_text(encoding="utf-8"), re.M)
-    if data["version"] != source[1]:
-        raise ValueError("listing.json and project.godot have different versions")
+    if version_key(data["version"]) != version_key(source[1]):
+        message = f"The listing is for {data['version']}, but the game is {source[1]}"
+        if apply:
+            raise ValueError(message + ". No changes made.")
+        print(f"::warning::{message}. Applying is blocked until they match.")
     asked = os.environ.get("APP_STORE_VERSION", data["version"])
     if asked != data["version"]:
         raise ValueError(f"Asked for version {asked}, but the listing is for {data['version']}")
@@ -180,9 +189,6 @@ def ensure_version(api, config, apply):
     target = config["version"]
     if any(v["attributes"]["versionString"] == target for v in versions):
         return True
-    def version_key(value):
-        parts = tuple(map(int, value.split(".")))
-        return parts + (0,) * (3 - len(parts))
     if any(version_key(v["attributes"]["versionString"]) >= version_key(target) for v in versions):
         raise ValueError("Requested missing version is not newer than existing versions: "
                          + ", ".join(f"{v['attributes']['versionString']} ({state(v)})" for v in versions))
@@ -259,7 +265,7 @@ def main():
     parser.add_argument("--file", type=Path, default=META_PATH)
     args = parser.parse_args()
     config = validate(json.loads(args.file.read_text(encoding="utf-8")))
-    check_version(config)
+    check_version(config, apply=args.mode == "apply")
     if args.mode == "validate":
         print("Listing metadata valid.")
         return

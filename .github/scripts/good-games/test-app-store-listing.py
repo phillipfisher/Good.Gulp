@@ -133,8 +133,9 @@ class Tests(unittest.TestCase):
         with patch.dict(listing.os.environ, {"APP_STORE_VERSION": "9.9.9"}), self.assertRaises(ValueError):
             listing.check_version(config)
         config["version"] = "9.9.9"
-        with self.assertRaises(ValueError):
-            listing.check_version(config)
+        listing.check_version(config)  # a preview may look ahead
+        with self.assertRaisesRegex(ValueError, "No changes made"):
+            listing.check_version(config, apply=True)
 
     def test_wrong_bundle(self):
         self.api.app["attributes"]["bundleId"] = "wrong"

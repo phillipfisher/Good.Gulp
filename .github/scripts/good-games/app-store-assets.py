@@ -223,7 +223,7 @@ def sync(api, config, assets, apply):
 def main():
     p=argparse.ArgumentParser();p.add_argument("mode",choices=["validate","preview","apply"]);args=p.parse_args()
     assets=load_assets()
-    config=listing.check_version(listing.validate(json.loads((ROOT/"listing.json").read_text(encoding="utf-8"))))
+    config=listing.check_version(listing.validate(json.loads((ROOT/"listing.json").read_text(encoding="utf-8"))),apply=args.mode=="apply")
     if args.mode=="validate":
         print(f"Validated {len(assets)} RGB PNG assets.");return
     with tempfile.TemporaryDirectory() as d:
