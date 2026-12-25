@@ -7,7 +7,8 @@ import re
 import subprocess
 import sys
 
-receipt = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+receipt = json.loads(text[text.index("{"):])  # altool may print a line before its JSON
 if receipt.get("product-errors") or not receipt.get("success-message"):
     raise SystemExit("App Store Connect did not confirm the upload.")
 uuid = re.search(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", json.dumps(receipt.get("details", {})))
