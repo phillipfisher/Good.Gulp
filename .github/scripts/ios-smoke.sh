@@ -56,6 +56,6 @@ limit 60 xcrun simctl io "$sim" screenshot "$out/menu.png"
 container=$(limit 60 xcrun simctl get_app_container "$sim" "$id" "$group")
 find "$container" -name family.db | grep . || { echo "::error::No shared store in the App Group"; exit 1; }
 step "family self-test"
-launch family 400 'SELF-TEST (PASSED|FAILED)' --accessibility disabled -- --self-test=family
+launch family 400 'SELF-TEST (PASSED|FAILED)' --accessibility disabled -- --self-test=family --no-3d
 grep -E 'PASS|FAIL' "$out/family.txt"
 grep -q 'SELF-TEST PASSED' "$out/family.txt"

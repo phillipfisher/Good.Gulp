@@ -8,8 +8,6 @@ on:
         type: boolean
         required: true
         default: false
-  push: # TEMPORARY while setting up
-    branches: [testflight]
 
 permissions:
   contents: read
@@ -80,8 +78,8 @@ jobs:
 
   upload:
     name: Sign and upload iOS device build
-    needs: tests # TEMPORARY
-    if: false || (github.ref == 'refs/heads/main' && inputs.confirm_upload)
+    needs: tests
+    if: github.ref == 'refs/heads/main' && inputs.confirm_upload
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
@@ -116,7 +114,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Upload to App Store Connect (TestFlight)
-        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -124,7 +121,6 @@ jobs:
           APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
         run: bash .github/scripts/ios-upload.sh
       - name: Report delivery
-        if: github.ref == 'refs/heads/main'
         run: |
           {
             echo "## Good Gulp iOS delivery"

@@ -54,6 +54,8 @@ public partial class SelfTest : Node
         // Real mouse movement or a window opening elsewhere must not interrupt the synthetic input.
         GetWindow().MousePassthrough = true;
         _game.Pointer.IgnoresFocus = _app.IgnoresFocus = true;
+        // An iPhone simulator without a graphics card needs over a minute for each 3D frame.
+        GetViewport().Disable3D = OS.GetCmdlineUserArgs().Contains("--no-3d");
         try
         {
             await Until(() => Named("switch") is not null, "a new player starts on the main menu", 20);
