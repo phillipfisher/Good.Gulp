@@ -1,0 +1,36 @@
+name: Set up Godot
+description: Installs the .NET SDK from global.json and, on a Mac, the pinned Godot .NET editor with its iOS template.
+inputs:
+  editor:
+    description: Install the editor too (macOS only)
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+      with:
+        global-json-file: global.json
+    - name: Install and verify Godot 4.8
+      if: inputs.editor == 'true'
+      shell: bash
+      env:
+        # From SHA512-SUMS.txt of the official release.
+        EDITOR_SHA512: bc0f45b37ae5ba971d2d679f6094801ed7dce044e8fe83d09079fc2d4ab5b0263a22b642e5a55c57ba5922b18028d0e52f60c13b9355bbcd8de11cf65961ef11
+        TEMPLATES_SHA512: 50110c0834c8a5bd183aba85842d6836798084f22f25874d8289f2a4605e2192b732aba35d9298deb46314765f36f8461526fa655f0660fc58495535b130992c
+      run: |
+        set -euo pipefail
+        base=https://github.com/godotengine/godot/releases/download/4.8-stable
+        dir="$RUNNER_TEMP/godot"; mkdir -p "$dir"; cd "$dir"
+        curl -sSfL --retry 3 -o editor.zip "$base/Godot_v4.8-stable_mono_macos.arm64.zip" &
+        curl -sSfL --retry 3 -o templates.tpz "$base/Godot_v4.8-stable_mono_export_templates.tpz" &
+        wait
+        printf '%s  editor.zip\n%s  templates.tpz\n' "$EDITOR_SHA512" "$TEMPLATES_SHA512" | shasum -a 512 -c -
+        ditto -x -k editor.zip .
+        templates="$HOME/Library/Application Support/Godot/export_templates/4.8.stable.mono"
+        mkdir -p "$templates"
+        unzip -q -j templates.tpz templates/ios.zip templates/version.txt templates/icudt_godot.dat -d "$templates"
+        rm editor.zip templates.tpz
+        godot=$(find "$dir" -path '*/Contents/MacOS/*' -type f -perm +111 | head -1)
+        echo "GODOT=$godot" >> "$GITHUB_ENV"
+        "$godot" --version
+        xcodebuild -version

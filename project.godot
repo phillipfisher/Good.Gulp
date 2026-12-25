@@ -16,7 +16,7 @@ run/main_scene="res://scenes/App.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 boot_splash/bg_color=Color(0.773, 0.875, 0.843, 1)
 boot_splash/show_image=false
-config/icon="res://icon.svg"
+config/icon="res://assets/brand/appicon-1024.png"
 
 [display]
 

@@ -9,7 +9,7 @@
     <Compile Include="../../scripts/Core/*.cs" LinkBase="Core" />
     <Compile Include="../../scripts/Players/*.cs" LinkBase="Players" />
     <PackageReference Include="Good.Frame" Version="$(GoodFrameVersion)" />
-    <None Include="../../addons/good_family/FamilyExportPlugin.cs;../../project.godot;../../packages/Good.Family.Client*.nupkg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../addons/good_family/FamilyExportPlugin.cs;../../project.godot;../../export_presets.cfg;../../packages/Good.Family.Client*.nupkg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../assets/poc/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

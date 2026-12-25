@@ -10,4 +10,19 @@
   <ItemGroup>
     <PackageReference Include="Good.Frame" Version="$(GoodFrameVersion)" />
   </ItemGroup>
+
+  <!-- iOS builds are compiled ahead of time into one library, so SQLite's static library is linked into it. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('ios'))">
+    <!-- Trimming warnings come from .NET MAUI, which Good.Frame brings along and the game never runs. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Target Name="LinkSqliteOnIos" AfterTargets="ResolvePackageAssets" Condition="$(RuntimeIdentifier.StartsWith('ios'))">
+    <ItemGroup>
+      <_StaticSqlite Include="@(NativeCopyLocalItems)" Condition="'%(Filename)%(Extension)' == 'e_sqlite3.a'" />
+      <NativeCopyLocalItems Remove="@(_StaticSqlite)" />
+      <NativeLibrary Include="@(_StaticSqlite)" />
+      <DirectPInvoke Include="e_sqlite3" />
+    </ItemGroup>
+    <Error Condition="'@(_StaticSqlite)' == ''" Text="SQLite's iOS library was not found in the packages." />
+  </Target>
 </Project>
