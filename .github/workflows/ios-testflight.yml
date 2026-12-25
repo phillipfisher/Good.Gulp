@@ -43,17 +43,10 @@ jobs:
   simulator:
     name: Run on an iPhone simulator
     # Godot 4.8 ships its simulator library for Intel only, although its folder name says otherwise.
-    strategy: # TEMPORARY comparison
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15-intel
-            runtime: iOS
-          - os: macos-15
-            runtime: iOS-18
+    # An Apple Silicon Mac runs it on iOS 18 through Rosetta, much faster than GitHub's Intel Macs.
     env:
-      SIM_RUNTIME: ${{ matrix.runtime }}
-    runs-on: ${{ matrix.os }}
+      SIM_RUNTIME: iOS-18
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -81,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: ios-simulator-${{ matrix.os }}
+          name: ios-simulator
           path: build/ios-smoke
           retention-days: 14
 

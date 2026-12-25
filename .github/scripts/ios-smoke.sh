@@ -30,8 +30,8 @@ limit 300 xcrun simctl install "$sim" "$app"
 launch() { # log name, seconds, text to wait for, arguments
   local log="$out/$1.txt" left=$2 text=$3; shift 3
   xcrun simctl terminate "$sim" "$id" 2>/dev/null || true
-  # Godot prints to the system log on iOS, not to the console.
-  xcrun simctl spawn "$sim" log stream --style compact --predicate 'process == "GoodGulp"' > "$log" 2>&1 &
+  # Godot prints to the system log on iOS (at info level), not to the console.
+  xcrun simctl spawn "$sim" log stream --level debug --style compact --predicate "subsystem == '$id'" > "$log" 2>&1 &
   local stream=$!
   sleep 3
   limit 120 xcrun simctl launch "$sim" "$id" "$@"
