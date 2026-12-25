@@ -36,7 +36,7 @@ def page(title, picture):
     scale = min((w - 2 * side) / iw, (h - top - bottom) / ih)
     data = base64.b64encode(Path(picture.filename).read_bytes()).decode()
     return f"""<!DOCTYPE html><meta charset="utf-8"><style>
-html,body{{margin:0;width:{w}px;height:{h}px;overflow:hidden;color:#fff;font-family:system-ui,sans-serif;
+html,body{{position:relative;margin:0;width:{w}px;height:{h}px;overflow:hidden;color:#fff;font-family:system-ui,sans-serif;
 background:radial-gradient(circle at 100% 100%,rgba(154,24,224,.85),rgba(154,24,224,0) 60%),radial-gradient(circle at 42% 45%,#141A6E,#070A3C 60%,#05062A)}}
 div,img{{position:absolute}} .n{{left:{side}px;top:{100 * s}px;color:#B5DAFF;font:600 {44 * s}px system-ui,sans-serif}}
 .t{{left:{side}px;top:{180 * s}px;font:700 {74 * s}px system-ui,sans-serif;white-space:nowrap}}
@@ -47,10 +47,13 @@ img{{width:{iw * scale}px;height:{ih * scale}px;left:{(w - iw * scale) / 2}px;to
 
 
 def painted(picture):
-    """The layout is dark at every edge; Chrome sometimes leaves a white strip."""
+    """Dark at every edge (Chrome sometimes leaves a white strip), with white text for the title and the slogan."""
     w, h = picture.size
     edges = [(0, 0, w, 1), (0, h - 1, w, h), (0, 0, 1, h), (w - 1, 0, w, h)]
-    return all(max(min(p) for _, p in picture.crop(e).getcolors(w + h)) < 100 for e in edges)
+    s = w / 1320
+    text = [(0, int(180 * s), w, int(270 * s)), (0, int(h - 150 * s), w, int(h - 80 * s))]
+    return (all(max(min(p) for _, p in picture.crop(e).getcolors(w + h)) < 100 for e in edges)
+            and all(picture.crop(t).convert("L").getextrema()[1] > 240 for t in text))
 
 
 def render(source):
@@ -65,7 +68,7 @@ def render(source):
                 export = image.convert("RGB").crop((0, 0, *SIZE))  # the store refuses transparency
         if painted(export):
             return export
-        print("Chrome left part of the page unpainted; trying again.")
+        print("Chrome left out part of the page; trying again.")
     raise SystemExit("Chrome did not paint the whole page.")
 
 
