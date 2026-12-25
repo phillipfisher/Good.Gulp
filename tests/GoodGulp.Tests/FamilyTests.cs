@@ -171,7 +171,7 @@ internal static class FamilyTests
             var presets = Read("export_presets.cfg");
             Check(presets.Split("=\"com.phillipfisher.goodgulp\"").Length == 4, "app ID on macOS, Android and iOS");
             var version = Read("project.godot").Split("config/version=\"")[1].Split('"')[0];
-            Check(presets.Split($"version=\"{version}\"").Length - 1 + presets.Split($"version/name=\"{version}\"").Length - 1 == 3, "version");
+            Check(presets.Split($"version=\"{version}\"").Length - 1 + presets.Split($"version/name=\"{version}\"").Length - 1 == 2, "version on Android and iOS; macOS uses the project's");
             var ios = presets[presets.IndexOf("name=\"iOS\"", StringComparison.Ordinal)..];
             Check(ios.Contains($"<string>{FamilyPlatform.AppGroup}</string>") && ios.Contains($"<string>{FamilyPlatform.UrlScheme}</string>"), "App Group and link");
         });
