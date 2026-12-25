@@ -46,6 +46,29 @@ img{{width:{iw * scale}px;height:{ih * scale}px;left:{(w - iw * scale) / 2}px;to
 <img src="data:image/png;base64,{data}"><div class="s">Good games. No ads. No strings attached.</div>"""
 
 
+def painted(picture):
+    """The layout is dark at every edge; Chrome sometimes leaves a white strip."""
+    w, h = picture.size
+    edges = [(0, 0, w, 1), (0, h - 1, w, h), (0, 0, 1, h), (w - 1, 0, w, h)]
+    return all(max(min(p) for _, p in picture.crop(e).getcolors(w + h)) < 100 for e in edges)
+
+
+def render(source):
+    for _ in range(4):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            (Path(temp) / "page.html").write_text(source, encoding="utf-8")
+            # The window is taller than the page and cropped, because the last rows are the ones that go missing.
+            subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--no-first-run",
+                            f"--user-data-dir={temp}/profile", f"--window-size={SIZE[0]},{SIZE[1] + 400}", f"--screenshot={temp}/out.png",
+                            (Path(temp) / "page.html").as_uri()], check=True, capture_output=True, timeout=120)
+            with Image.open(f"{temp}/out.png") as image:
+                export = image.convert("RGB").crop((0, 0, *SIZE))  # the store refuses transparency
+        if painted(export):
+            return export
+        print("Chrome left part of the page unpainted; trying again.")
+    raise SystemExit("Chrome did not paint the whole page.")
+
+
 shots = []
 for name, title in TITLES.items():
     raw = folder / "raw" / f"{name}.png"
@@ -54,14 +77,7 @@ for name, title in TITLES.items():
         raise SystemExit(f"{name}: {picture.size}, expected {SIZE}")
     if len(picture.convert("RGB").resize((200, 400)).getcolors(80000)) < 50:
         raise SystemExit(f"{name}: the screen looks empty")
-    with tempfile.TemporaryDirectory() as temp:
-        (Path(temp) / "page.html").write_text(page(title, picture), encoding="utf-8")
-        subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--no-first-run",
-                        f"--user-data-dir={temp}/profile", f"--window-size={SIZE[0]},{SIZE[1]}", f"--screenshot={temp}/out.png",
-                        (Path(temp) / "page.html").as_uri()], check=True, capture_output=True, timeout=120)
-        export = Image.open(f"{temp}/out.png").convert("RGB")  # the store refuses transparency
-    if export.size != SIZE:
-        raise SystemExit(f"{name}: exported {export.size}")
+    export = render(page(title, picture))
     store = folder / "store" / f"{name}.png"
     export.save(store, optimize=True)
     shots.append({"id": name, "title": title, **{
