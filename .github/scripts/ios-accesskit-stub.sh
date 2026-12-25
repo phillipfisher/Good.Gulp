@@ -4,7 +4,8 @@
 # Usage: ios-accesskit-stub.sh exported-project-folder output.o
 set -euo pipefail
 source="$RUNNER_TEMP/accesskit-stub.c"
-nm -gU "$1/AccessKit.xcframework/ios-arm64-simulator/libaccesskit.a" 2>/dev/null \
+# nm reports an error for archive members it cannot read, after listing the others.
+{ nm -gU "$1/AccessKit.xcframework/ios-arm64-simulator/libaccesskit.a" 2>/dev/null || true; } \
   | awk '$3 ~ /^_accesskit_/ { print "void *" substr($3, 2) "(void) { return 0; }" }' | sort -u > "$source"
 echo "$(wc -l < "$source") functions"
 test -s "$source"
